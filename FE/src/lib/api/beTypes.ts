@@ -45,6 +45,12 @@ export interface BeGeometry {
   coordinates: unknown;
 }
 
+/** 지적선을 배경 지도(위성사진)에 맞춰 그릴 때 더하는 이동량 (m) — 추정하지 못했으면 null */
+export interface BeDisplayShift {
+  east_m: number;
+  north_m: number;
+}
+
 export interface BeParcel {
   pnu: string;
   road_address: string | null;
@@ -56,7 +62,7 @@ export interface BeParcel {
   official_land_price?: number | null;
   road_side?: string | null;
   designations: BeDesignation[] | null;
-  location: { centroid: number[] | null; geometry: BeGeometry | null } | null;
+  location: { centroid: number[] | null; geometry: BeGeometry | null; display_shift?: BeDisplayShift | null } | null;
   buildings?: { main_use?: string | null; gross_floor_area?: number | null; approval_date?: string | null }[] | null;
   sources?: { field: string; source: string; fetched_at: string }[] | null;
   data_notices?: { code: string; message: string }[] | null;
@@ -151,7 +157,7 @@ export interface BeReviewResult {
     land_area_m2?: number | null;
     land_category?: string | null;
     designations?: BeDesignation[] | null;
-    location?: { centroid: number[] | null; geometry: BeGeometry | null } | null;
+    location?: { centroid: number[] | null; geometry: BeGeometry | null; display_shift?: BeDisplayShift | null } | null;
     sources?: { field: string; source: string; fetched_at: string }[] | null;
   };
   items: BeReviewItem[];

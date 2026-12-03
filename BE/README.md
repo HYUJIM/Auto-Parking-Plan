@@ -150,6 +150,7 @@ docker compose run --rm bootstrap
 
 배치를 계산할 때 브이월드 2D 데이터 API '도로명주소 건물'(`LT_C_SPBD`)에서 대지 경계 상자와 겹치는 건물 윤곽선을 받는다 (필지·경계 상자별로 24시간 메모리 캐시, 실패는 캐시하지 않음).
 
+- **지적 좌표로 옮겨 비교**: 건물 윤곽선은 위성사진 기준이고 연속지적도는 동네마다 수 m~20 m 밀려 있으므로, 필지의 `display_shift`(아래 '지적선 ↔ 위성지도 보정')가 있으면 건물 조회 상자를 그만큼 옮기고 받은 윤곽선을 반대로 옮겨 지적 좌표에서 겹침을 본다. 응답의 건물 도형도 지적 좌표다.
 - **대지 위 건물**: 대지와 겹친 면적이 윤곽선의 10% 이상이고 1㎡ 이상인 건물. 지적도와 건물 윤곽선은 1m 안팎 어긋날 수 있어, 경계를 살짝 넘은 이웃 건물은 뺀다. 건물관리번호 앞자리(최초 등록 때의 필지번호)는 합필·분할 뒤 필지번호와 다를 수 있어 쓰지 않는다.
 - **요청** `existing_buildings`: `keep`(기본, 건물과 그 둘레 1.0m 를 빼고 배치) 또는 `ignore`(철거 가정, 건물을 무시). 다른 값은 422.
 - **엔진**: 사용 가능 영역 = (대지를 setback 만큼 줄인 것) − (건물을 1.0m 키운 것). 진입로·차로는 건물 윤곽선을 지나지 못한다. 건물이 대지를 가르면 넓은 조각부터 4곳까지 따로 배치하고(조각마다 출입구 하나) 같은 주차 형식끼리 합쳐 대안 하나로 낸다. 이때 `layers.gate` 는 MultiPoint, `gate_opening` 은 MultiLineString, `usable_area` 는 MultiPolygon. 건물이 없으면 결과는 예전과 바이트까지 같다 (`EngineObstaclesTest`, 동등성 시험).
@@ -168,6 +169,15 @@ docker compose run --rm bootstrap
 - **사유 코드**: `EXISTING_BUILDINGS_EXCLUDED`(건물을 뺐음), `SITE_SPLIT_BY_BUILDINGS`(갈라진 영역 여러 곳에 배치), `EXISTING_BUILDINGS_UNAVAILABLE`(조회 실패).
 - **한계**: 도로명주소가 붙은 건물만 있다 (주소 없는 부속 건물·가설물, 조경·담장·나무는 없다). 둘레 1.0m 는 법규 값이 아니라 문 열림·보행 여유를 둔 참고값이다.
 - **모의 데이터**: `data/mock/parcels.json` 의 `building_footprints` — S01(대지 모서리 단독주택), S07(대지를 가로질러 둘로 나누는 창고). 모의 서버는 `LT_C_SPBD` 의 BOX 검색만 지원한다.
+
+### 지적선 ↔ 위성지도 보정 (`display_shift`)
+
+브이월드 연속지적도(`LP_PA_CBND_BUBUN`)는 종이 지적도를 옮긴 것이라 위성사진·건물 윤곽선보다 동네마다 수 m~20 m 밀려 있다 (수성구에서 2~19 m 측정, 작은 필지일수록 눈에 띈다). 공식 좌표는 그대로 두고 **화면에 그릴 때만** 옮기도록 이동량을 추정해 준다.
+
+- **추정** (`AlignmentEstimator`): 필지 중심 ±120 m 의 지적선과 건물 윤곽선(`LT_C_SPBD`)을 격자로 그려, 지적선을 (동, 북) 으로 옮겼을 때 건물 안쪽(가장자리 1 m 제외)을 가로지르는 양이 가장 작은 이동량을 찾는다. 1 m 격자로 ±25 m, 그 주변을 0.25 m 격자로. 같은 점수가 넓게 이어지면 그 가운데.
+- **믿을 때만**: 지적·건물이 각각 12개 이상, 옮긴 점수가 원래의 60% 이하, 탐색 범위 끝이 아님. 아니면 `insufficient` 로 저장하고 `display_shift: null` (옮기지 않음). 1 m 안팎의 어긋남은 가려내지 못한다.
+- **저장**: 필지 캐시 `source_meta.alignment` (`{v, status, east_m, north_m, score_ratio, cadastral_count, building_count, estimated_at}`). 경계가 바뀌지 않으면 다시 조회해도 그대로 쓰고, `v`(`CadastralAlignment.VERSION`)가 바뀌면 다시 추정한다. 조회 실패는 저장하지 않는다. 필지당 브이월드 2회(주변 필지 1페이지, 주변 필지가 12개 이상일 때만 건물 1페이지).
+- **응답**: `GET /v1/parcels/{pnu}` 와 검토 결과 `parcel.location.display_shift` = `{"east_m": 5.0, "north_m": -19.0}` 또는 `null`. `geometry`·면적·검토·CAD(DXF)는 공식 지적 좌표 그대로다.
 
 ## 구조
 

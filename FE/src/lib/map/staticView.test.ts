@@ -157,3 +157,20 @@ describe('layoutShapes', () => {
     expect(layoutShapes(v, null, [building]).map((s) => s.layer)).toEqual(['building']);
   });
 });
+
+describe('staticView 위성지도 보정', () => {
+  it('shift 를 주면 같은 화면 범위가 옮겨진 대지를 중심에 두고, toPx 가 지적 좌표를 옮겨 그린다', () => {
+    const opts = { width: 800, height: 600, padding: 48, range: { maxZoom: 19 } };
+    const plain = staticView(SQUARE, opts)!;
+    const shifted = staticView(SQUARE, { ...opts, shift: { eastM: 10, northM: -20 } })!;
+    expect(shifted.zoom).toBe(plain.zoom);
+    // 대지는 두 지도에서 같은 화면 위치 (지도 쪽 범위가 옮겨짐)
+    const a = plain.toPx(SQUARE[0]);
+    const b = shifted.toPx(SQUARE[0]);
+    expect(Math.abs(a.x - b.x)).toBeLessThan(1);
+    expect(Math.abs(a.y - b.y)).toBeLessThan(1);
+    // 중심(배경 타일 기준)은 동쪽·남쪽으로
+    expect(shifted.center.lng).toBeGreaterThan(plain.center.lng);
+    expect(shifted.center.lat).toBeLessThan(plain.center.lat);
+  });
+});

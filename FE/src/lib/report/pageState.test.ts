@@ -14,6 +14,7 @@ import {
   reviewSource,
   reviewUrlFix,
   sitePolygon,
+  siteShift,
   type BlockerInput,
   type ChecklistInput,
   type RequestState,
@@ -226,6 +227,16 @@ describe('대지 경계 고르기', () => {
     const a = sitePolygon(null, null);
     expect(a).toEqual([]);
     expect(sitePolygon({ polygon: RING.slice(0, 2) }, null)).toBe(a);
+  });
+
+  it('위성지도 보정량은 경계를 고른 쪽의 값', () => {
+    const S = { eastM: 5, northM: -19 };
+    const R = { eastM: 1, northM: 2 };
+    const review = { parcel: { polygon: RING, displayShift: R } } as unknown as RuleReview;
+    expect(siteShift({ polygon: RING, displayShift: S }, review)).toBe(S);
+    expect(siteShift({ polygon: [], displayShift: S }, review)).toBe(R);
+    expect(siteShift({ polygon: RING, displayShift: null }, review)).toBeNull();
+    expect(siteShift(null, null)).toBeNull();
   });
 });
 

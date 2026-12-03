@@ -78,6 +78,8 @@ public class ParcelService implements AutoCloseable {
     private final boolean exampleData;
     private final int refreshMinIntervalS;
     private final ExecutorService pool;
+    /** 지적선 ↔ 배경 지도 어긋남 추정 (브이월드 키가 없으면 null) */
+    private final CadastralAlignment alignment;
 
     /**
      * @param exampleData         공식 API 가 아닌 곳(모의 서버 등)에서 받은 필지 → 예시 데이터로 표시
@@ -93,6 +95,7 @@ public class ParcelService implements AutoCloseable {
         this.coordLookupLimit = coordLookupLimit;
         this.exampleData = exampleData;
         this.refreshMinIntervalS = refreshMinIntervalS;
+        this.alignment = vworld != null ? new CadastralAlignment(vworld) : null;
         AtomicInteger n = new AtomicInteger();
         this.pool = Executors.newFixedThreadPool(8, r -> {
             Thread t = new Thread(r, "parcel-" + n.incrementAndGet());
@@ -224,7 +227,7 @@ public class ParcelService implements AutoCloseable {
             refresh = false; // 방금 받은 정보 → 외부 API 를 다시 부르지 않고 저장된 정보를 쓴다
         }
         if (row != null && !refresh && row.getExpiresAt().isAfter(now)) {
-            return row;
+            return ensureAlignment(row);
         }
         Fetched fetched;
         try {
@@ -241,7 +244,29 @@ public class ParcelService implements AutoCloseable {
             }
             throw e;
         }
-        return upsert(em, pnu, fetched, row, addressHint);
+        return ensureAlignment(upsert(em, pnu, fetched, row, addressHint));
+    }
+
+    /**
+     * 지적선 ↔ 배경 지도 어긋남이 아직 추정되지 않은 필지면 추정해 source_meta.alignment 에 저장한다 (브이월드 2회 호출).
+     * 조회가 실패하면 저장하지 않고 그대로 둔다 — 화면은 보정 없이 그리고, 다음 조회가 다시 시도한다.
+     */
+    Parcel ensureAlignment(Parcel row) {
+        JsonNode meta = row.getSourceMeta();
+        if (alignment == null || CadastralAlignment.isCurrent(meta)) {
+            return row;
+        }
+        JsonNode c = row.getCentroid();
+        if (c == null || !c.isArray() || c.size() < 2 || !c.get(0).isNumber() || !c.get(1).isNumber()) {
+            return row;
+        }
+        Optional<ObjectNode> est = alignment.estimate(c.get(0).asDouble(), c.get(1).asDouble());
+        if (est.isPresent()) {
+            ObjectNode m = meta != null && meta.isObject() ? (ObjectNode) meta.deepCopy() : Json.object();
+            m.set(CadastralAlignment.META_KEY, est.get());
+            row.setSourceMeta(m);
+        }
+        return row;
     }
 
     public Parcel getParcelAt(EntityManager em, double lng, double lat) {
@@ -361,6 +386,11 @@ public class ParcelService implements AutoCloseable {
         row.setJurisdictionCode(pnu.substring(0, 5));
         row.setJibunAddress(address);
         row.setRoadAddress(road);
+        // 경계가 그대로면 지적선 정합 추정값도 그대로 쓴다 (다시 추정하지 않는다)
+        JsonNode prevAlign = row.getSourceMeta() == null ? null : row.getSourceMeta().get(CadastralAlignment.META_KEY);
+        if (prevAlign != null && prevAlign.isObject() && row.getGeom() != null && row.getGeom().equals(cad.geometry())) {
+            meta.set(CadastralAlignment.META_KEY, prevAlign.deepCopy());
+        }
         row.setGeom(cad.geometry());
         row.setCentroid(centroid(cad.geometry()));
         boolean lcOk = lc instanceof LandCharacteristics;
@@ -573,7 +603,7 @@ public class ParcelService implements AutoCloseable {
                 j != null && Boolean.TRUE.equals(j.getIsSupported()), row.getLandAreaM2(), row.getLandCategory(), designations, row.getGeom(),
                 row.getCentroid(), row.getRoadSide(), landAttribute(meta, "land_shape"), landAttribute(meta, "terrain_height"),
                 landAttribute(meta, "land_use_status"), row.getOfficialLandPrice() == null ? null : row.getOfficialLandPrice().longValue(), sources,
-                notices, buildings, Boolean.TRUE.equals(row.getIsExample()));
+                notices, buildings, Boolean.TRUE.equals(row.getIsExample()), CadastralAlignment.displayShift(meta.get(CadastralAlignment.META_KEY)));
     }
 
     static ObjectNode notice(String code, String message) {
@@ -615,6 +645,8 @@ public class ParcelService implements AutoCloseable {
         ObjectNode loc = o.putObject("location");
         loc.set("centroid", snap.centroid() == null ? Json.nodes().nullNode() : snap.centroid());
         loc.set("geometry", snap.geometry() == null ? Json.nodes().nullNode() : snap.geometry());
+        // 경계를 위성지도·건물 윤곽선에 맞춰 그릴 때 더하는 이동량 (m). geometry 는 공식 지적 좌표 그대로
+        loc.set("display_shift", snap.displayShift() == null ? Json.nodes().nullNode() : snap.displayShift());
         ArrayNode b = o.putArray("buildings");
         snap.buildings().forEach(b::add);
         ArrayNode s = o.putArray("sources");

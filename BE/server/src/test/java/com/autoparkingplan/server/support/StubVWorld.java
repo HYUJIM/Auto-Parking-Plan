@@ -40,6 +40,9 @@ public class StubVWorld implements VWorldApi {
     /** true 이면 건물 조회가 UpstreamError. */
     public volatile boolean buildingError;
     public final java.util.concurrent.atomic.AtomicInteger buildingCalls = new java.util.concurrent.atomic.AtomicInteger();
+    /** 주변 지적 필지 (경계 상자와 상관없이 모두 돌려준다). 지적선 정합 추정용. */
+    public final List<CadastralParcel> neighbours = new ArrayList<>();
+    public final java.util.concurrent.atomic.AtomicInteger parcelBoxCalls = new java.util.concurrent.atomic.AtomicInteger();
 
     public StubVWorld(Map<String, StubParcel> parcels) {
         this.parcels = parcels;
@@ -103,5 +106,16 @@ public class StubVWorld implements VWorldApi {
             throw new UpstreamError("vworld", "LT_C_SPBD 오류(SYSTEM_ERROR): 시험", true);
         }
         return List.copyOf(footprints);
+    }
+
+    @Override
+    public List<CadastralParcel> getParcelsInBox(double minLng, double minLat, double maxLng, double maxLat) {
+        parcelBoxCalls.incrementAndGet();
+        return List.copyOf(neighbours);
+    }
+
+    /** 주변 필지 하나 (정합 추정 시험용). */
+    public static CadastralParcel neighbour(String pnu, ObjectNode geometry) {
+        return new CadastralParcel(pnu, null, null, geometry, null, "stub:cadastral", NOW, Json.object());
     }
 }

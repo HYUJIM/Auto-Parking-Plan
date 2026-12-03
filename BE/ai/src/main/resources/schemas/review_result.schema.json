@@ -50,7 +50,16 @@
           "required": ["centroid", "geometry"],
           "properties": {
             "centroid": { "type": ["array", "null"], "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "[경도, 위도] WGS84" },
-            "geometry": { "type": ["object", "null"], "description": "GeoJSON MultiPolygon (지도 표시용)" }
+            "geometry": { "type": ["object", "null"], "description": "GeoJSON MultiPolygon (지도 표시용)" },
+            "display_shift": {
+              "type": ["object", "null"], "additionalProperties": false,
+              "required": ["east_m", "north_m"],
+              "description": "지적선을 배경 지도(위성사진·건물 윤곽선)에 맞춰 그릴 때 더하는 이동량 (m). 추정하지 못했으면 null. geometry 는 공식 지적 좌표 그대로",
+              "properties": {
+                "east_m": { "type": "number", "minimum": -25, "maximum": 25 },
+                "north_m": { "type": "number", "minimum": -25, "maximum": 25 }
+              }
+            }
           }
         },
         "sources": {

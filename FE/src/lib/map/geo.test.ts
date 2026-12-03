@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { LayoutLayers } from '@/lib/api/types';
 import {
   SUSEONG_BOUNDS,
+  describeShift,
   distanceMeters,
   fitZoom,
   metersPerPixel,
@@ -8,8 +10,12 @@ import {
   project,
   ringAreaM2,
   ringCentroid,
+  shiftLatLng,
+  shiftLayers,
+  shiftRing,
   toRing,
   unproject,
+  unshiftLatLng,
 } from './geo';
 
 describe('웹 메르카토르 투영', () => {
@@ -135,5 +141,63 @@ describe('GeoJSON 링 (outerRing · toRing · ringAreaM2 · ringCentroid)', () =
     const c = ringCentroid(toRing(s01));
     expect(distanceMeters(c, { lat: 35.8605, lng: 128.6262 })).toBeLessThan(1.5);
     expect(ringCentroid([{ lat: 1, lng: 2 }])).toEqual({ lat: 1, lng: 2 });
+  });
+});
+
+describe('위성지도 보정 (display_shift)', () => {
+  const P = { lat: 35.85, lng: 128.63 };
+  const S = { eastM: 5, northM: -19 };
+
+  it('점을 동·북 m 만큼 옮기고 되돌린다', () => {
+    const q = shiftLatLng(P, S);
+    expect(distanceMeters(P, q)).toBeCloseTo(Math.hypot(5, 19), 0);
+    expect(q.lat).toBeLessThan(P.lat); // 남쪽
+    expect(q.lng).toBeGreaterThan(P.lng); // 동쪽
+    const back = unshiftLatLng(q, S);
+    expect(distanceMeters(P, back)).toBeLessThan(0.001);
+    expect(shiftLatLng(P, null)).toBe(P);
+  });
+
+  it('경계·배치안 도형을 옮긴 사본을 만들고 원본은 그대로 둔다', () => {
+    const ring = [P, { lat: 35.8501, lng: 128.63 }, { lat: 35.8501, lng: 128.6301 }];
+    const moved = shiftRing(ring, S);
+    expect(moved).not.toBe(ring);
+    expect(ring[0]).toEqual(P);
+    expect(shiftRing(ring, null)).toBe(ring);
+
+    const layers: LayoutLayers = {
+      type: 'FeatureCollection',
+      features: [
+        { type: 'Feature', geometry: { type: 'Point', coordinates: [128.63, 35.85] }, properties: { layer: 'gate' } },
+        {
+          type: 'Feature',
+          geometry: {
+            type: 'Polygon',
+            coordinates: [
+              [
+                [128.63, 35.85],
+                [128.6301, 35.85],
+                [128.6301, 35.8501],
+                [128.63, 35.85],
+              ],
+            ],
+          },
+          properties: { layer: 'stall' },
+        },
+      ],
+    };
+    const out = shiftLayers(layers, S);
+    const gate = out.features[0].geometry.coordinates as number[];
+    expect(distanceMeters(P, { lng: gate[0], lat: gate[1] })).toBeCloseTo(Math.hypot(5, 19), 0);
+    const stall = out.features[1].geometry.coordinates as number[][][];
+    expect(stall[0]).toHaveLength(4);
+    expect(distanceMeters({ lng: 128.6301, lat: 35.8501 }, { lng: stall[0][2][0], lat: stall[0][2][1] })).toBeCloseTo(Math.hypot(5, 19), 0);
+    expect((layers.features[0].geometry.coordinates as number[])[0]).toBe(128.63);
+    expect(shiftLayers(layers, null)).toBe(layers);
+  });
+
+  it('방향 문구', () => {
+    expect(describeShift(S)).toBe('동 5.0 m · 남 19.0 m');
+    expect(describeShift({ eastM: -2.25, northM: 7.25 })).toBe('서 2.3 m · 북 7.3 m');
   });
 });

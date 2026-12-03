@@ -1,5 +1,5 @@
-import type { GeoJsonGeometry, LatLng, LayoutLayers } from '@/lib/api/types';
-import { fitZoom, project } from './geo';
+import type { DisplayShift, GeoJsonGeometry, LatLng, LayoutLayers } from '@/lib/api/types';
+import { fitZoom, project, shiftLatLng, shiftRing } from './geo';
 import { TILE_MAX_ZOOM, visibleTiles, type TileZoomRange } from './tileSource';
 
 /**
@@ -38,6 +38,8 @@ export interface StaticViewOptions {
   range?: TileZoomRange;
   /** 대지가 아주 작아도 이 줌보다 더 당기지 않습니다 (타일 서버 최대 줌 + 1 = 한 단계 확대까지) */
   maxZoom?: number;
+  /** 위성지도에 맞춰 모든 도형(경계·배치안·건물)을 옮겨 그릴 이동량 — 지적 좌표로 받은 점을 toPx 가 옮깁니다 */
+  shift?: DisplayShift | null;
 }
 
 export function staticView(points: LatLng[], opts: StaticViewOptions): StaticView | null {
@@ -45,7 +47,8 @@ export function staticView(points: LatLng[], opts: StaticViewOptions): StaticVie
   const { width, height } = opts;
   const pad = opts.padding ?? 48;
   const maxZoom = opts.maxZoom ?? (opts.range?.maxZoom ?? TILE_MAX_ZOOM) + 1;
-  const { center, zoom } = fitZoom(points, width, height, { top: pad, right: pad, bottom: pad, left: pad }, 6, maxZoom);
+  const shift = opts.shift ?? null;
+  const { center, zoom } = fitZoom(shiftRing(points, shift), width, height, { top: pad, right: pad, bottom: pad, left: pad }, 6, maxZoom);
   const c = project(center, zoom);
   const originX = c.x - width / 2;
   const originY = c.y - height / 2;
@@ -69,7 +72,7 @@ export function staticView(points: LatLng[], opts: StaticViewOptions): StaticVie
     tiles,
     metersPerPx,
     toPx: (p) => {
-      const q = project(p, zoom);
+      const q = project(shiftLatLng(p, shift), zoom);
       return { x: q.x - originX, y: q.y - originY };
     },
   };
