@@ -27,4 +27,12 @@ public interface VWorldApi {
     default List<BuildingFootprint> getBuildingFootprints(double minLng, double minLat, double maxLng, double maxLat) {
         return List.of();
     }
+
+    /**
+     * 경계 상자(EPSG:4326)와 겹치는 연속지적도 필지 (최대 {@value VWorld#BUILDING_PAGE_SIZE}필지, 첫 페이지). [] = 필지 없음.
+     * 실패는 UpstreamError. 지적선과 배경 지도의 어긋남을 추정할 때 쓴다. 주지 않는 구현(시험용 가짜 등)은 기본값 [] 을 쓴다.
+     */
+    default List<CadastralParcel> getParcelsInBox(double minLng, double minLat, double maxLng, double maxLat) {
+        return List.of();
+    }
 }

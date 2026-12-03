@@ -5,7 +5,18 @@ import type { AddressHit, Parcel } from '@/lib/api/types';
 import { describeApiError } from '@/lib/api/errors';
 import { createMapAdapter } from './createMapAdapter';
 import { MockMapAdapter } from './mockMap';
-import { SUSEONG_BOUNDS, SUSEONG_CENTER, metersPerPixel, project, unproject } from './geo';
+import {
+  SUSEONG_BOUNDS,
+  SUSEONG_CENTER,
+  distanceMeters,
+  metersPerPixel,
+  project,
+  shiftLatLng,
+  shiftLayers,
+  shiftRing,
+  unproject,
+  unshiftLatLng,
+} from './geo';
 import { MAP_CONTROLS_ATTR, MAP_PANEL_ATTR, queryAnchor } from './layoutAnchors';
 import { pickParcelAt as pickParcel } from './pickParcel';
 import type { TileProvider } from './tileSource';
@@ -96,11 +107,22 @@ function pointBounds(center: LatLng): LatLng[] {
   ];
 }
 
+/**
+ * 필지 경계·배치안은 위성지도에 맞춰 displayShift 만큼 옮겨 그립니다 (연속지적도가 위성사진보다 수 m~20 m 밀려 있어서).
+ * 옮긴 것은 그림뿐이고 데이터(Parcel·배치안)는 지적 좌표 그대로입니다.
+ */
+function sitePolygonOnMap(parcel: Parcel): LatLng[] {
+  return shiftRing(parcel.polygon, parcel.displayShift);
+}
+
 function siteBounds(parcel: Parcel): LatLng[] {
-  if (parcel.polygon.length >= 3) return parcel.polygon;
-  if (parcel.center) return pointBounds(parcel.center);
+  if (parcel.polygon.length >= 3) return sitePolygonOnMap(parcel);
+  if (parcel.center) return pointBounds(shiftLatLng(parcel.center, parcel.displayShift));
   return SUSEONG_BOUNDS;
 }
+
+/** 이 거리(m) 안의 지도 클릭은 지금 필지의 보정량을 되돌려 필지를 찾습니다 — 보이는 경계 안을 누르면 그 필지가 골라지도록 */
+const CLICK_SHIFT_RADIUS_M = 400;
 
 function sceneBounds(scene: MapScene): LatLng[] {
   if (scene.kind === 'site') return siteBounds(scene.parcel);
@@ -198,10 +220,13 @@ export function MapProvider({ children }: { children: ReactNode }) {
         adapter.setMarkers(buildMarkers(), handleMarkerClick);
         adapter.setSite(
           p.polygon.length >= 3
-            ? { polygon: p.polygon, areaLabel: p.area !== null ? fmt(content.map.areaLabel, { area: formatArea(p.area) }) : undefined }
+            ? {
+                polygon: sitePolygonOnMap(p),
+                areaLabel: p.area !== null ? fmt(content.map.areaLabel, { area: formatArea(p.area) }) : undefined,
+              }
             : null,
         );
-        adapter.setLayout(layoutRef.current?.layers ?? null);
+        adapter.setLayout(layoutRef.current ? shiftLayers(layoutRef.current.layers, p.displayShift) : null);
         adapter.setMapType('satellite');
         adapter.setCadastral(true);
         setMapTypeState('satellite');
@@ -219,7 +244,13 @@ export function MapProvider({ children }: { children: ReactNode }) {
   const pickParcelAt = useCallback(
     async (point: LatLng) => {
       const seq = ++clickSeq.current;
-      const result = await pickParcel(point);
+      const current = sceneRef.current;
+      const shift = current.kind === 'site' ? current.parcel.displayShift : null;
+      const near =
+        shift && current.kind === 'site' && current.parcel.center
+          ? distanceMeters(point, shiftLatLng(current.parcel.center, shift)) <= CLICK_SHIFT_RADIUS_M
+          : false;
+      const result = await pickParcel(near ? unshiftLatLng(point, shift) : point);
       if (seq !== clickSeq.current) return; // 그 사이 다른 곳을 클릭함
       switch (result.kind) {
         case 'found':
@@ -377,7 +408,7 @@ export function MapProvider({ children }: { children: ReactNode }) {
       return;
     }
     layoutRef.current = { pnu: current.parcel.pnu, layers };
-    adapterRef.current?.setLayout(layers);
+    adapterRef.current?.setLayout(shiftLayers(layers, current.parcel.displayShift));
   }, []);
 
   const setMapType = useCallback((type: MapType) => {

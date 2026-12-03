@@ -2,6 +2,7 @@ package com.autoparkingplan.server.parking;
 
 import static com.autoparkingplan.server.support.World.PNU_R2G;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -14,9 +15,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.locationtech.jts.geom.Geometry;
 
+import com.autoparkingplan.db.entity.ReviewRequest;
 import com.autoparkingplan.external.BuildingFootprint;
 import com.autoparkingplan.parking.Geo;
 import com.autoparkingplan.parking.ParkingEngine;
+import com.autoparkingplan.server.parcels.AlignmentEstimatorTest;
 import com.autoparkingplan.server.review.ReviewService;
 import com.autoparkingplan.server.support.StubVWorld;
 import com.autoparkingplan.server.support.TestApp;
@@ -151,5 +154,77 @@ class ParkingBuildingsTest {
         assertThat(vworld.buildingCalls.get()).isEqualTo(2);
         assertThat(new BuildingFootprints(null).enabled()).isFalse();
         assertThat(new BuildingFootprints(null).lookup(PNU_R2G, box).ok()).isFalse();
+    }
+
+    /**
+     * 지적선이 위성사진(건물 윤곽선)보다 (동 6 m, 남 8 m) 어긋난 동네: 검토 결과에 display_shift 가 실리고,
+     * 위성 기준 건물 윤곽선을 지적 좌표로 되돌려 대지 위 건물로 고른다. 응답의 건물 도형도 지적 좌표다.
+     */
+    @Test
+    void shiftedNeighbourhoodIsAlignedForDisplayAndBuildings() {
+        double tx = 6.0;
+        double ty = -8.0;
+        double lng0 = 128.6302;
+        double lat0 = 35.85015;
+        double k = Math.PI / 180 * 6378137.0;
+        double cos = Math.cos(Math.toRadians(lat0));
+        AlignmentEstimatorTest.Town town = AlignmentEstimatorTest.town(21, tx, ty);
+        int i = 0;
+        for (double[][] ring : town.lots()) {
+            vworld.neighbours.add(StubVWorld.neighbour("N-" + i++, geo(ring, lng0, lat0, k, cos)));
+        }
+        for (double[][] ring : town.buildings()) {
+            // 대지(약 36 m × 33 m) 근처의 가짜 동네 건물은 빼서, 대지 위 건물은 CORNER 하나만 남긴다
+            if (Math.abs(ring[0][0]) > 45 || Math.abs(ring[0][1]) > 45) {
+                vworld.footprints.add(new BuildingFootprint("T-" + i++, null, null, geo(ring, lng0, lat0, k, cos)));
+            }
+        }
+        // 위성사진 기준 건물 = 지적 좌표의 CORNER 를 같은 만큼 옮긴 것
+        vworld.footprints.add(new BuildingFootprint("B-1", "예시주택", 2, (tools.jackson.databind.node.ObjectNode) ParkingBridge.moved(CORNER.geometry(), tx, ty)));
+
+        UUID rid = app.bean(ReviewService.class).submit(PNU_R2G, null, "owner", null);
+        JsonNode shift = app.tx(em -> em.find(ReviewRequest.class, rid).getResultJson()).get("parcel").get("location").get("display_shift");
+        assertThat(shift.get("east_m").doubleValue()).isCloseTo(tx, within(0.5));
+        assertThat(shift.get("north_m").doubleValue()).isCloseTo(ty, within(0.5));
+        assertThat(vworld.parcelBoxCalls.get()).isEqualTo(1);
+
+        ObjectNode keep = simulate(rid, "keep");
+        JsonNode eb = keep.get("existing_buildings");
+        assertThat(eb.get("status").stringValue()).isEqualTo("applied");
+        assertThat(eb.get("count").intValue()).isEqualTo(1);
+        JsonNode f = eb.get("features").get("features").get(0);
+        assertThat(f.get("properties").get("id").stringValue()).isEqualTo("B-1");
+        // 지적 좌표로 되돌아온 건물 (추정 오차 0.5 m 안)
+        Geometry back = Geo.toUtmk(Geo.geojsonToShape(f.get("geometry")));
+        Geometry building = Geo.toUtmk(Geo.geojsonToShape(CORNER.geometry()));
+        assertThat(back.getCentroid().distance(building.getCentroid())).isLessThan(0.5);
+        JsonNode alt = keep.get("result").get("alternatives").get(0);
+        for (JsonNode s : alt.get("layers").get("stalls").get("features")) {
+            assertThat(Geo.toUtmk(Geo.geojsonToShape(s.get("geometry"))).intersection(building).getArea()).isLessThan(0.5);
+        }
+    }
+
+    static ObjectNode geo(double[][] ring, double lng0, double lat0, double k, double cos) {
+        ObjectNode g = com.autoparkingplan.common.Json.object();
+        g.put("type", "Polygon");
+        tools.jackson.databind.node.ArrayNode r = g.putArray("coordinates").addArray();
+        for (double[] p : ring) {
+            r.addArray().add(lng0 + p[0] / (k * cos)).add(lat0 + p[1] / k);
+        }
+        return g;
+    }
+
+    @Test
+    void movedShiftsEveryCoordinate() {
+        JsonNode m = ParkingBridge.moved(CORNER.geometry(), 10.0, -5.0);
+        Geometry a = Geo.toUtmk(Geo.geojsonToShape(CORNER.geometry()));
+        Geometry b = Geo.toUtmk(Geo.geojsonToShape(m));
+        assertThat(b.getCentroid().getX() - a.getCentroid().getX()).isCloseTo(10.0, within(0.2));
+        assertThat(b.getCentroid().getY() - a.getCentroid().getY()).isCloseTo(-5.0, within(0.2));
+        assertThat(b.getArea()).isCloseTo(a.getArea(), within(a.getArea() * 0.01));
+        // 원본은 그대로
+        assertThat(CORNER.geometry().get("coordinates").get(0).get(0).get(0).get(0).doubleValue()).isEqualTo(128.63025);
+        double[] box = ParkingBridge.shiftBox(new double[] {128.63, 35.85, 128.6304, 35.8503}, 0.0, 0.0);
+        assertThat(box).containsExactly(128.63, 35.85, 128.6304, 35.8503);
     }
 }

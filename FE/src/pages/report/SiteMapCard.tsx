@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import type { LatLng } from '@/lib/api/types';
+import type { DisplayShift, LatLng } from '@/lib/api/types';
+import { describeShift } from '@/lib/map/geo';
 import type { TileProvider } from '@/lib/map/tileSource';
 import type { BuildingOverlay } from '@/lib/report/existingBuildings';
 import { tileSourceText } from '@/lib/map/tileCopy';
@@ -14,6 +15,8 @@ import styles from './ReportMaps.module.css';
 interface SiteMapCardProps {
   address: string;
   polygon: LatLng[];
+  /** 위성지도에 맞춰 옮겨 그릴 이동량 — 있으면 지도 아래에 보정 사실을 적습니다 */
+  shift: DisplayShift | null;
   area: number | null;
   /** '대구광역시 수성구' */
   region: string;
@@ -33,14 +36,31 @@ function mapKindLabel(provider: TileProvider | null): string {
 }
 
 /** 카드 01 현황 부지 — 위성 지도 위 대지 경계(+ 배치 계산이 본 기존 건물) + 방위표 + 대지면적 말풍선 + 지역 칩, 아래에 타일 출처 */
-export function SiteMapCard({ address, polygon, area, region, provider, onProvider, buildings, loading, fallback }: SiteMapCardProps) {
+export function SiteMapCard({
+  address,
+  polygon,
+  shift,
+  area,
+  region,
+  provider,
+  onProvider,
+  buildings,
+  loading,
+  fallback,
+}: SiteMapCardProps) {
   const t = content.report.site;
   const chip = [region, mapKindLabel(provider)].filter(Boolean).join(' · ');
   return (
     <ReportCard no={t.no} tone="dark" title={t.title} desc={t.desc}>
       {polygon.length >= 3 ? (
         <>
-          <StaticMap polygon={polygon} buildings={buildings?.footprints} label={fmt(t.mapLabel, { address })} onProvider={onProvider}>
+          <StaticMap
+            polygon={polygon}
+            shift={shift}
+            buildings={buildings?.footprints}
+            label={fmt(t.mapLabel, { address })}
+            onProvider={onProvider}
+          >
             <NorthArrow />
             {area !== null && <MapBubble>{fmt(content.map.areaLabel, { area: formatArea(area) })}</MapBubble>}
             {chip && <MapChip icon="map-pin">{chip}</MapChip>}
@@ -52,6 +72,9 @@ export function SiteMapCard({ address, polygon, area, region, provider, onProvid
             </p>
           )}
           {provider && <p className={styles.attribution}>{tileSourceText(provider)}</p>}
+          {provider && provider !== 'none' && shift && (
+            <p className={styles.attribution}>{fmt(content.map.shiftNote, { dir: describeShift(shift) })}</p>
+          )}
         </>
       ) : loading ? (
         <div className={cx(styles.placeholder, styles.loading)} aria-busy="true" aria-label={content.report.layout.loadingSite} />

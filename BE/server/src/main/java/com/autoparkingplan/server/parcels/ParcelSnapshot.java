@@ -17,11 +17,13 @@ import tools.jackson.databind.node.ObjectNode;
  * @param terrainHeight    토지특성의 지형높이 ('평지' 등, 모르면 null)
  * @param landUseStatus    토지특성의 토지이용상황 ('단독' 등, 모르면 null)
  * @param notices          PARCEL_PARTIAL, DESIGNATION_UNAVAILABLE ({code, message})
+ * @param displayShift     지적선을 배경 지도(위성사진·건물 윤곽선)에 맞추는 이동량 {east_m, north_m}. 추정하지 못했으면 null.
+ *                         화면 표시와 배치 계산의 건물 겹침에만 쓰고, 경계 좌표(geometry)는 공식 지적 좌표 그대로다
  */
 public record ParcelSnapshot(String pnu, String roadAddress, String jibunAddress, String jurisdictionCode, String sido, String sigungu,
         boolean supported, Double landAreaM2, String landCategory, List<Designation> designations, JsonNode geometry, JsonNode centroid,
         String roadSide, String landShape, String terrainHeight, String landUseStatus, Long officialLandPrice, List<ObjectNode> sources,
-        List<ObjectNode> notices, List<ObjectNode> buildings, boolean isExample) {
+        List<ObjectNode> notices, List<ObjectNode> buildings, boolean isExample, ObjectNode displayShift) {
 
     /** 용도지역·지구·구역 하나 (kind: zoning|district|zone|other). */
     public record Designation(String kind, String name, String conflict, String code) {
@@ -58,6 +60,7 @@ public record ParcelSnapshot(String pnu, String roadAddress, String jibunAddress
         ObjectNode loc = o.putObject("location");
         loc.set("centroid", centroid == null ? Json.nodes().nullNode() : centroid);
         loc.set("geometry", geometry == null ? Json.nodes().nullNode() : geometry);
+        loc.set("display_shift", displayShift == null ? Json.nodes().nullNode() : displayShift);
         ArrayNode src = o.putArray("sources");
         sources.forEach(src::add);
         return o;

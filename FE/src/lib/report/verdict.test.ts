@@ -17,6 +17,7 @@ function review(landCategory: string | null): RuleReview {
         { name: '지구단위계획구역', relation: '포함', kind: 'zone' },
       ],
       polygon: [],
+      displayShift: null,
     },
     supported: true,
     asOfDate: '2026-11-16',

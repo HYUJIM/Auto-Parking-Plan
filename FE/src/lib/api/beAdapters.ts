@@ -18,6 +18,7 @@ import type {
 } from './beTypes';
 import type {
   AddressHit,
+  DisplayShift,
   AddressSearchResult,
   BasisNode,
   ExistingBuilding,
@@ -45,7 +46,7 @@ import type {
   RuleSummary,
 } from './types';
 import { EXISTING_BUILDINGS_MODES, SUSEONG_SGG_CODE, isRuleStatus } from './types';
-import { outerRing, ringAreaM2, ringCentroid } from '@/lib/map/geo';
+import { DISPLAY_SHIFT_MAX_M, outerRing, ringAreaM2, ringCentroid } from '@/lib/map/geo';
 
 /**
  * BE 공개 API 응답(beTypes.ts) → FE 모델(types.ts) 변환. 전부 순수 함수이며 네트워크·DOM 을 모릅니다.
@@ -143,6 +144,16 @@ export function sourceProvider(source: string): string {
   return i > 0 ? source.slice(0, i) : source;
 }
 
+/** BE display_shift → 이동량. 모양이 틀리거나 한도를 넘거나 사실상 0 이면 null (그대로 그림) */
+export function toDisplayShift(raw: unknown): DisplayShift | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const { east_m: e, north_m: n } = raw as { east_m?: unknown; north_m?: unknown };
+  if (typeof e !== 'number' || typeof n !== 'number' || !Number.isFinite(e) || !Number.isFinite(n)) return null;
+  if (Math.abs(e) > DISPLAY_SHIFT_MAX_M || Math.abs(n) > DISPLAY_SHIFT_MAX_M) return null;
+  if (Math.hypot(e, n) < 0.05) return null;
+  return { eastM: e, northM: n };
+}
+
 export function geometryToRing(geometry: BeGeometry | null | undefined): LatLng[] {
   if (!geometry) return [];
   return outerRing(geometry.type, geometry.coordinates);
@@ -178,6 +189,7 @@ export function toParcel(body: BeParcel): Parcel {
     inSuseong: Boolean(body.jurisdiction?.supported),
     center,
     polygon,
+    displayShift: polygon.length >= 3 ? toDisplayShift(body.location?.display_shift) : null,
     road: {},
     area,
     zoning: zoning ?? '',
@@ -312,6 +324,7 @@ export function toReviewParcel(p: BeReviewResult['parcel'] | null | undefined): 
     landCategory: str(p?.land_category),
     landUses: Array.isArray(p?.designations) ? p.designations.filter((d) => str(d?.name)).map(toLandUse) : null,
     polygon: geometryToRing(p?.location?.geometry),
+    displayShift: toDisplayShift(p?.location?.display_shift),
   };
 }
 

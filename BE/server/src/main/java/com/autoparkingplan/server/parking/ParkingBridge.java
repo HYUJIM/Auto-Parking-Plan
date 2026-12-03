@@ -20,6 +20,7 @@ import com.autoparkingplan.parking.Geo;
 import com.autoparkingplan.parking.ParkingDimensions;
 import com.autoparkingplan.parking.ParkingEngine;
 import com.autoparkingplan.parking.geom.Shapely;
+import com.autoparkingplan.server.parcels.CadastralAlignment;
 import com.autoparkingplan.db.entity.ReviewItem;
 import com.autoparkingplan.db.entity.ReviewRequest;
 import com.autoparkingplan.db.entity.Rule;
@@ -273,16 +274,23 @@ public class ParkingBridge {
         ParkingDimensions dims = ParkingEngineAdapter.dimsFromRules(stallRules, aisleRules);
         boolean referenceOnly = !"REVIEWABLE".equals(elig.get("status").stringValue());
         String pnu = req.getPnu();
-        return () -> runEngine(base, pnu, geom, dims, params, referenceOnly);
+        // 지적선 ↔ 배경 지도(건물 윤곽선) 어긋남. 검토 결과에 저장된 값을 써서 화면에 보이는 경계·배치와 같은 기준으로 맞춘다 (없으면 보정 없음)
+        ObjectNode shift = CadastralAlignment.displayShift(result.get("parcel").get("location").get("display_shift"));
+        return () -> runEngine(base, pnu, geom, shift, dims, params, referenceOnly);
     }
 
-    private ObjectNode runEngine(ObjectNode base, String pnu, JsonNode geom, ParkingDimensions dims, Request params, boolean referenceOnly) {
+    private ObjectNode runEngine(ObjectNode base, String pnu, JsonNode geom, ObjectNode shift, ParkingDimensions dims, Request params,
+            boolean referenceOnly) {
         // 건물 조회(네트워크)는 엔진 자리를 잡기 전에 한다 — 엔진 자리를 네트워크 대기로 붙잡지 않는다
         ObjectNode existing = null;
         ParkingEngine.Obstacles obstacles = null;
         if (buildings != null) {
-            BuildingFootprints.Lookup lk = buildings.lookup(pnu, bbox(geom));
-            OnSite on = lk.ok() ? onSite(lk.items(), geom) : null;
+            // 건물 윤곽선은 배경 지도 기준이다: 지적 경계 상자를 그만큼 옮겨 조회하고, 받은 윤곽선은 지적 좌표로 되돌려 대지와 겹쳐 본다.
+            // 응답의 건물 도형도 지적 좌표다 (화면은 경계·배치와 같이 display_shift 만큼 옮겨 그린다)
+            double eastM = shift == null ? 0.0 : shift.get("east_m").asDouble();
+            double northM = shift == null ? 0.0 : shift.get("north_m").asDouble();
+            BuildingFootprints.Lookup lk = buildings.lookup(pnu, shiftBox(bbox(geom), eastM, northM));
+            OnSite on = lk.ok() ? onSite(toCadastral(lk.items(), eastM, northM), geom) : null;
             existing = existingBlock(params.keepBuildings(), lk.ok(), on);
             if (on != null && params.keepBuildings() && !on.geometries().isEmpty()) {
                 obstacles = new ParkingEngine.Obstacles(on.geometries(), BUILDING_CLEARANCE_M);
@@ -405,6 +413,58 @@ public class ParkingBridge {
     }
 
     /** 경계 GeoJSON 의 경계 상자 [최소경도, 최소위도, 최대경도, 최대위도]. 좌표가 없으면 null. */
+    /** 경계 상자 [최소경도, 최소위도, 최대경도, 최대위도] 를 (east, north) m 옮긴다. null 이면 null. */
+    static double[] shiftBox(double[] b, double eastM, double northM) {
+        if (b == null || (eastM == 0.0 && northM == 0.0)) {
+            return b;
+        }
+        double[] lo = CadastralAlignment.shift(b[0], b[1], eastM, northM);
+        double[] hi = CadastralAlignment.shift(b[2], b[3], eastM, northM);
+        return new double[] {lo[0], lo[1], hi[0], hi[1]};
+    }
+
+    /** 배경 지도 기준 건물 윤곽선을 지적 좌표로 (이동량을 뺀다). 이동량이 없으면 그대로. */
+    static List<BuildingFootprint> toCadastral(List<BuildingFootprint> items, double eastM, double northM) {
+        if (eastM == 0.0 && northM == 0.0) {
+            return items;
+        }
+        List<BuildingFootprint> out = new ArrayList<>(items.size());
+        for (BuildingFootprint b : items) {
+            out.add(new BuildingFootprint(b.id(), b.name(), b.floors(), (ObjectNode) moved(b.geometry(), -eastM, -northM)));
+        }
+        return out;
+    }
+
+    /** GeoJSON 좌표 배열 안의 [경도, 위도] 를 모두 옮긴 사본. 숫자 쌍이 아닌 것은 그대로 둔다. */
+    static JsonNode moved(JsonNode node, double eastM, double northM) {
+        if (node == null) {
+            return null;
+        }
+        if (node.isObject()) {
+            ObjectNode o = Json.object();
+            for (Map.Entry<String, JsonNode> e : node.properties()) {
+                o.set(e.getKey(), "coordinates".equals(e.getKey()) ? moved(e.getValue(), eastM, northM) : e.getValue().deepCopy());
+            }
+            return o;
+        }
+        if (node.isArray()) {
+            if (node.size() >= 2 && node.get(0).isNumber() && node.get(1).isNumber()) {
+                double[] p = CadastralAlignment.shift(node.get(0).asDouble(), node.get(1).asDouble(), eastM, northM);
+                ArrayNode a = Json.nodes().arrayNode();
+                a.add(p[0]);
+                a.add(p[1]);
+                for (int i = 2; i < node.size(); i++) {
+                    a.add(node.get(i).deepCopy());
+                }
+                return a;
+            }
+            ArrayNode a = Json.nodes().arrayNode();
+            node.forEach(c -> a.add(moved(c, eastM, northM)));
+            return a;
+        }
+        return node.deepCopy();
+    }
+
     static double[] bbox(JsonNode geom) {
         double[] b = {Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.NEGATIVE_INFINITY};
         extend(geom == null ? null : geom.get("coordinates"), b, 0);

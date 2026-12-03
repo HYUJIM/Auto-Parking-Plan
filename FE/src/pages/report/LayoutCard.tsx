@@ -1,5 +1,5 @@
 import { useId, type KeyboardEvent } from 'react';
-import type { ExistingBuildingsMode, LatLng, LayoutAlternative, ParkingSimulation } from '@/lib/api/types';
+import type { DisplayShift, ExistingBuildingsMode, LatLng, LayoutAlternative, ParkingSimulation } from '@/lib/api/types';
 import type { AsyncState } from '@/lib/useAsync';
 import type { TileProvider } from '@/lib/map/tileSource';
 import type { ParkingVerdict } from '@/lib/report/verdict';
@@ -25,6 +25,8 @@ import styles from './LayoutCard.module.css';
 interface LayoutCardProps {
   address: string;
   polygon: LatLng[];
+  /** 위성지도에 맞춰 옮겨 그릴 이동량 (카드 01 과 같은 값) */
+  shift: DisplayShift | null;
   blocker: LayoutBlocker | null;
   /** 판정 (검증된 조건의 배치 계산에서) */
   verdict: ParkingVerdict;
@@ -57,6 +59,7 @@ interface LayoutCardProps {
 export function LayoutCard({
   address,
   polygon,
+  shift,
   blocker,
   verdict,
   sim,
@@ -99,6 +102,7 @@ export function LayoutCard({
       {polygon.length >= 3 ? (
         <StaticMap
           polygon={polygon}
+          shift={shift}
           layout={alt?.layers ?? null}
           buildings={overlay?.footprints}
           buildingMode={overlay?.drawAs}

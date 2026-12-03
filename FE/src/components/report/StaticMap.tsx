@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { ExistingBuilding, ExistingBuildingsMode, LatLng, LayoutLayers } from '@/lib/api/types';
+import type { DisplayShift, ExistingBuilding, ExistingBuildingsMode, LatLng, LayoutLayers } from '@/lib/api/types';
 import { loadTileChoice } from '@/lib/map/tileConfig';
 import { tileUrl, type TileChoice, type TileProvider } from '@/lib/map/tileSource';
 import { layoutShapes, ringPath, staticView } from '@/lib/map/staticView';
@@ -11,8 +11,10 @@ const W = 800;
 const H = 600;
 
 interface StaticMapProps {
-  /** 대지 경계 */
+  /** 대지 경계 (지적 좌표) */
   polygon: LatLng[];
+  /** 위성지도에 맞춰 경계·배치안·건물을 옮겨 그릴 이동량 (없으면 그대로) */
+  shift?: DisplayShift | null;
   /** 주차장 배치안 (없으면 경계만) */
   layout?: LayoutLayers | null;
   /** 기존 건물 외곽선 (없으면 그리지 않음) — 같은 배열을 넘기면 지도 계산을 다시 하지 않습니다 */
@@ -39,6 +41,7 @@ interface StaticMapProps {
  */
 export function StaticMap({
   polygon,
+  shift = null,
   layout,
   buildings,
   buildingMode = 'keep',
@@ -75,8 +78,10 @@ export function StaticMap({
         height: H,
         padding: 56,
         range: choice?.source ? { minZoom: choice.source.minZoom, maxZoom: choice.source.maxZoom } : undefined,
+        // 타일이 없으면(도식 지도) 맞출 위성사진도 없으므로 옮기지 않습니다
+        shift: choice?.source ? shift : null,
       }),
-    [polygon, choice],
+    [polygon, choice, shift],
   );
   const shapes = useMemo(() => (view ? layoutShapes(view, layout, buildings ?? undefined) : []), [view, layout, buildings]);
   const template = choice?.source ? (mapType === 'satellite' ? choice.source.satellite : choice.source.normal) : null;

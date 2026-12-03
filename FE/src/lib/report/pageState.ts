@@ -2,6 +2,7 @@ import {
   ApiError,
   isPnu,
   type AddressHit,
+  type DisplayShift,
   type LatLng,
   type Parcel,
   type ReviewProgress,
@@ -157,6 +158,16 @@ export function sitePolygon(parcel: Pick<Parcel, 'polygon'> | null, review: Pick
   if (parcel && parcel.polygon.length >= 3) return parcel.polygon;
   if (review && review.parcel.polygon.length >= 3) return review.parcel.polygon;
   return NO_POLYGON;
+}
+
+/** 지도 보정 이동량 — sitePolygon 이 고른 쪽(필지 조회 결과 → 검토 스냅숏)의 값 */
+export function siteShift(
+  parcel: Pick<Parcel, 'polygon' | 'displayShift'> | null,
+  review: Pick<RuleReview, 'parcel'> | null,
+): DisplayShift | null {
+  if (parcel && parcel.polygon.length >= 3) return parcel.displayShift ?? null;
+  if (review && review.parcel.polygon.length >= 3) return review.parcel.displayShift ?? null;
+  return null;
 }
 
 /** 제목 주소 후보: 필지 → 검토 스냅숏 → 검색 결과(대기 필지, 또는 조회 실패 때 세션에 남은 검색 결과) */

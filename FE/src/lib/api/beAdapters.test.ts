@@ -7,6 +7,7 @@ import {
   sourceProvider,
   splitJibun,
   toAddressSearchResult,
+  toDisplayShift,
   toExistingBuildings,
   toLayoutLayers,
   toParcel,
@@ -486,5 +487,36 @@ describe('모든 BE 샘플이 예외 없이 변환된다', () => {
   it('시뮬레이션 샘플', () => {
     for (const body of [simulationS01, simulationS02, simulationSplit])
       expect(() => toParkingSimulation(body as unknown as BeParkingSimulation)).not.toThrow();
+  });
+});
+
+describe('display_shift (위성지도 보정)', () => {
+  it('BE 값을 받고, 모양이 틀리거나 한도를 넘거나 0 이면 버린다', () => {
+    expect(toDisplayShift({ east_m: 5, north_m: -19 })).toEqual({ eastM: 5, northM: -19 });
+    expect(toDisplayShift(null)).toBeNull();
+    expect(toDisplayShift(undefined)).toBeNull();
+    expect(toDisplayShift({ east_m: '5', north_m: 0 })).toBeNull();
+    expect(toDisplayShift({ east_m: 30, north_m: 0 })).toBeNull();
+    expect(toDisplayShift({ east_m: 0, north_m: 0 })).toBeNull();
+    expect(toDisplayShift({ east_m: Number.NaN, north_m: 1 })).toBeNull();
+  });
+
+  it('필지·검토 스냅숏 모두 location.display_shift 를 옮긴다 (없으면 null)', () => {
+    const base = parcelS01 as BeParcel;
+    const withShift = toParcel({ ...base, location: { ...base.location!, display_shift: { east_m: -2.25, north_m: -7.25 } } });
+    expect(withShift.displayShift).toEqual({ eastM: -2.25, northM: -7.25 });
+    expect(toParcel(base).displayShift).toBeNull();
+    // 경계가 없으면 옮길 것도 없다
+    expect(
+      toParcel({ ...base, location: { centroid: null, geometry: null, display_shift: { east_m: 1, north_m: 1 } } }).displayShift,
+    ).toBeNull();
+
+    const review = reviewS01 as unknown as BeReviewResult;
+    expect(toRuleReview(review).parcel.displayShift).toBeNull();
+    const shifted = {
+      ...review,
+      parcel: { ...review.parcel, location: { ...review.parcel.location!, display_shift: { east_m: 5, north_m: -19 } } },
+    } as BeReviewResult;
+    expect(toRuleReview(shifted).parcel.displayShift).toEqual({ eastM: 5, northM: -19 });
   });
 });

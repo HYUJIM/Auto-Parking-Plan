@@ -1,3 +1,4 @@
+import type { DisplayShift, LayoutLayers } from '@/lib/api/types';
 import type { LatLng } from './types';
 
 const TILE = 256;
@@ -166,6 +167,57 @@ export function ringCentroid(ring: LatLng[]): LatLng {
   const x = cx / (3 * a2);
   const y = cy / (3 * a2);
   return { lat: o.lat + y / k, lng: o.lng + x / (k * cos) };
+}
+
+// ── 지적선 → 위성지도 보정 (display_shift) ──────────────────────────
+
+/** BE 의 표시 보정 한도 (m) — 이보다 크면 받지 않습니다 (BE AlignmentEstimator.MAX_SHIFT_M) */
+export const DISPLAY_SHIFT_MAX_M = 25;
+
+/** 점을 (동 eastM, 북 northM) m 만큼 옮깁니다. shift 가 없으면 그대로 */
+export function shiftLatLng(p: LatLng, shift: DisplayShift | null | undefined): LatLng {
+  if (!shift) return p;
+  const k = (Math.PI / 180) * 6378137;
+  return {
+    lat: p.lat + shift.northM / k,
+    lng: p.lng + shift.eastM / (k * Math.cos((p.lat * Math.PI) / 180)),
+  };
+}
+
+/** 위성지도에서 찍은 점 → 지적 좌표 (shiftLatLng 의 반대) */
+export function unshiftLatLng(p: LatLng, shift: DisplayShift | null | undefined): LatLng {
+  return shift ? shiftLatLng(p, { eastM: -shift.eastM, northM: -shift.northM }) : p;
+}
+
+export function shiftRing(ring: LatLng[], shift: DisplayShift | null | undefined): LatLng[] {
+  return shift ? ring.map((p) => shiftLatLng(p, shift)) : ring;
+}
+
+/** GeoJSON 좌표([경도, 위도] 를 몇 겹이든)를 옮긴 새 배열 */
+function shiftCoords(raw: unknown, shift: DisplayShift): unknown {
+  if (!Array.isArray(raw)) return raw;
+  if (raw.length >= 2 && typeof raw[0] === 'number' && typeof raw[1] === 'number') {
+    const q = shiftLatLng({ lng: raw[0], lat: raw[1] }, shift);
+    return [q.lng, q.lat, ...raw.slice(2)];
+  }
+  return raw.map((c) => shiftCoords(c, shift));
+}
+
+/** GeoJSON 도형을 옮긴 사본 (원본은 그대로) */
+export function shiftGeometry<G extends { coordinates: unknown }>(g: G, shift: DisplayShift | null | undefined): G {
+  return shift ? { ...g, coordinates: shiftCoords(g.coordinates, shift) } : g;
+}
+
+/** 배치안 레이어를 옮긴 사본 */
+export function shiftLayers(layers: LayoutLayers, shift: DisplayShift | null | undefined): LayoutLayers {
+  if (!shift) return layers;
+  return { ...layers, features: layers.features.map((f) => ({ ...f, geometry: shiftGeometry(f.geometry, shift) })) };
+}
+
+/** '동 5.0 m · 남 19.0 m' 처럼 읽기 쉬운 방향 문구 */
+export function describeShift(shift: DisplayShift): string {
+  const part = (v: number, pos: string, neg: string) => `${v >= 0 ? pos : neg} ${Math.abs(v).toFixed(1)} m`;
+  return `${part(shift.eastM, '동', '서')} · ${part(shift.northM, '북', '남')}`;
 }
 
 /** 대구 수성구 기준 좌표/범위 (초기화면 지도) */

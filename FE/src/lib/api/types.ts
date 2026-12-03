@@ -10,6 +10,16 @@ export interface LatLng {
   lng: number;
 }
 
+/**
+ * 지적선(연속지적도)을 배경 지도(위성사진)에 맞춰 그릴 때 더하는 이동량 (m, 동·북 +).
+ * 연속지적도는 동네마다 위성사진보다 수 m~20 m 밀려 있어 BE 가 주변 건물 윤곽선으로 추정합니다.
+ * 화면에 그릴 때만 씁니다 — 면적·검토·CAD(DXF) 좌표는 공식 지적 좌표 그대로입니다.
+ */
+export interface DisplayShift {
+  eastM: number;
+  northM: number;
+}
+
 /** 필지 고유번호(PNU) 19자리: 법정동코드 10 + 산 구분 1 + 본번 4 + 부번 4 */
 export const PNU_RE = /^\d{19}$/;
 
@@ -73,6 +83,8 @@ export interface Parcel {
   center: LatLng | null;
   /** 경계 외곽 링 (열린 링, 가장 큰 폴리곤). 경계가 없으면 빈 배열 */
   polygon: LatLng[];
+  /** 위성지도에 맞춰 그릴 이동량 — 추정하지 못했으면 null (그대로 그림) */
+  displayShift: DisplayShift | null;
   road: ParcelRoad;
   /** 대지면적 (㎡) — 토지대장 값, 없으면 경계로 계산, 둘 다 없으면 null */
   area: number | null;
@@ -250,6 +262,8 @@ export interface ReviewParcel {
   landUses: LandUse[] | null;
   /** 경계 외곽 링 (없으면 빈 배열) */
   polygon: LatLng[];
+  /** 위성지도에 맞춰 그릴 이동량 — 추정하지 못했으면 null */
+  displayShift: DisplayShift | null;
 }
 
 export interface RuleReview {

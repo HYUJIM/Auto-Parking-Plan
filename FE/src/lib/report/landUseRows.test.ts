@@ -115,6 +115,7 @@ describe('토지이용계획 표', () => {
         { name: '지구단위계획구역', relation: '포함', kind: 'zone' },
       ],
       polygon: [],
+      displayShift: null,
     });
     const rows = landUseRows({ parcel: p, verdict: unknown, alternative: null });
     expect(rows.map((r) => r.key)).toEqual(['area', 'jimok', 'zoning', 'districts', 'shape', 'gate']);

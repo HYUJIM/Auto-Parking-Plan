@@ -41,6 +41,16 @@ BE(`../BE`, Spring Boot) 공개 API 연동은 **완료**되었습니다. 이 문
   BE 가 다시 조회하다 토지특성만 실패하면 세 값은 이전 값을 유지하지만 `road_side` 는 `null` 이 될 수 있습니다 (`BE/README.md` 필지 응답 설명).
 - **501 NOT_READY 제거**: BE 에는 없는 상태입니다. 503 은 `error.code` 로 `SERVICE_BUSY → BUSY`, `UPSTREAM_UNAVAILABLE → UPSTREAM` 을 구분합니다.
 
+## 위성지도 보정 (`location.display_shift`)
+
+`GET /v1/parcels/{pnu}` 와 검토 결과 `parcel.location.display_shift` = `{ east_m, north_m }` 또는 `null` → `Parcel.displayShift` · `ReviewParcel.displayShift` (`{ eastM, northM }`, `toDisplayShift()`).
+연속지적도가 위성사진보다 동네마다 수 m~20 m 밀려 있어, BE 가 주변 건물 윤곽선으로 추정한 이동량입니다. 숫자가 아니거나 ±25 m 를 넘거나 0 이면 `null`.
+
+- **그림만 옮깁니다**: 이용화면 지도(`MapContext` — 대지 경계·배치안·맞춤 범위), 결과 리포트의 두 정지 지도(`staticView` 의 `shift` — 경계·배치안·기존 건물). 도식 지도(타일 없음)는 옮기지 않습니다.
+- **그대로인 것**: `Parcel.polygon`·면적·배치안 데이터·DXF 좌표(공식 지적 좌표).
+- **지도 클릭**: 보정된 필지에서 400 m 안을 누르면 이동량을 되돌려 `/v1/parcels/at` 을 부릅니다 — 보이는 경계 안을 누르면 그 필지가 골라지도록.
+- **표시**: 이용화면 하단 바 '경계 위성지도 보정 (동 5.0 m · 남 19.0 m)', 현황 부지 카드 지도 아래 안내 한 줄 (`map.shiftShort` · `map.shiftNote`).
+
 ## 기존 건물 (`existing_buildings`)
 
 BE 는 필지와 겹치는 건물 외곽선(브이월드 '도로명주소 건물' 레이어)을 받아, 기본으로 건물 + 이격(`clearance_m`, 1.0 m)을 주차구획·차로·진입로를 놓는 영역에서 뺍니다.

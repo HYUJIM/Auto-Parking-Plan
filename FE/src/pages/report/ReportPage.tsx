@@ -33,6 +33,7 @@ import {
   reviewSource,
   reviewUrlFix,
   sitePolygon,
+  siteShift,
   type OwnReview,
 } from '@/lib/report/pageState';
 import { mergeNotices, parcelSourceLine, reviewSourceLine, verdictChip } from '@/lib/report/summary';
@@ -121,6 +122,7 @@ export function ReportPage() {
 
   // ── 배치 계산 ──
   const polygon = sitePolygon(parcel, review);
+  const shift = siteShift(parcel, review);
   const reviewId = review?.reviewId ?? '';
   const simState = useAsync((signal) => simulationFor(reviewId, { signal }), [reviewId], Boolean(review?.supported) && polygon.length >= 3);
   const sim = simState.status === 'success' ? simState.data : null;
@@ -364,6 +366,7 @@ export function ReportPage() {
         <SiteMapCard
           address={address}
           polygon={polygon}
+          shift={shift}
           area={area}
           region={region}
           provider={provider}
@@ -375,6 +378,7 @@ export function ReportPage() {
         <LayoutCard
           address={address}
           polygon={polygon}
+          shift={shift}
           blocker={blocker}
           verdict={verdict}
           sim={sim}
