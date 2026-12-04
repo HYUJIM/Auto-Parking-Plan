@@ -1,13 +1,13 @@
 [versions]
-spring-boot = "4.1.2"
+spring-boot = "4.2.0"
 jts = "1.20.0"
-proj4j = "1.4.3"
+proj4j = "1.5.0"
 jsoup = "1.24.1"
 pdfbox = "3.0.8"
-anthropic = "3.6.0"
-openai = "4.101.0"
-awssdk = "2.57.11"
-springdoc = "3.2.0"
+anthropic = "3.14.0"
+openai = "4.114.0"
+awssdk = "2.59.10"
+springdoc = "3.2.1"
 
 [libraries]
 spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
