@@ -1,0 +1,108 @@
+/* 최대 규모 입체 도식 — 용도별 색: 상가 = accent(청록) · 주택 = primary(파랑) · 업무 = neutral. 면 밝기로 입체감 */
+.figure {
+  margin: 0;
+  padding: var(--space-3) var(--space-2) var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+}
+.svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 360px;
+  overflow: visible;
+}
+
+.plateTop {
+  fill: color-mix(in srgb, var(--color-success) 16%, var(--color-surface));
+  stroke: color-mix(in srgb, var(--color-success) 45%, var(--color-surface));
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+.plateSide {
+  fill: color-mix(in srgb, var(--color-success) 26%, var(--color-surface-2));
+}
+.shadow {
+  fill: color-mix(in srgb, var(--color-text) 12%, transparent);
+}
+
+.floor {
+  --use: var(--color-primary);
+}
+.u_retail {
+  --use: var(--color-accent);
+}
+.u_office {
+  --use: var(--color-neutral);
+}
+.left {
+  fill: color-mix(in srgb, var(--use) 78%, var(--color-surface));
+  stroke: color-mix(in srgb, var(--use) 60%, var(--color-text));
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+}
+.right {
+  fill: color-mix(in srgb, var(--use) 92%, var(--color-text));
+  stroke: color-mix(in srgb, var(--use) 60%, var(--color-text));
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+}
+.top {
+  fill: color-mix(in srgb, var(--use) 40%, var(--color-surface));
+  stroke: color-mix(in srgb, var(--use) 60%, var(--color-text));
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+}
+.window {
+  fill: color-mix(in srgb, var(--color-surface) 55%, transparent);
+}
+
+.cap polyline {
+  fill: none;
+  stroke: var(--color-danger);
+  stroke-width: 1.2;
+  stroke-dasharray: 5 3;
+}
+.capText {
+  font-size: 11px;
+  font-weight: var(--weight-semibold);
+  fill: var(--color-danger);
+}
+
+.leader {
+  stroke: var(--color-border-strong);
+  stroke-width: 0.8;
+}
+.dot {
+  fill: var(--color-primary);
+}
+.d_retail {
+  fill: var(--color-accent);
+}
+.d_office {
+  fill: var(--color-neutral);
+}
+.labelText {
+  font-size: 12px;
+  fill: var(--color-text);
+}
+.labelFloor {
+  font-weight: var(--weight-bold);
+}
+.labelArea {
+  fill: var(--color-text-muted);
+}
+.siteText {
+  font-size: 11px;
+  fill: var(--color-text-muted);
+}
+
+@media print {
+  .figure {
+    background: none;
+    padding: 0;
+  }
+  .svg {
+    max-height: 62mm;
+  }
+}

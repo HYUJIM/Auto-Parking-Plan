@@ -12,6 +12,7 @@ import { downloadText } from '@/lib/export/download';
 import { parkingVerdict } from '@/lib/report/verdict';
 import { hasRunningStep, reportSteps } from '@/lib/report/steps';
 import { landUseParcelFromReview, landUseRows } from '@/lib/report/landUseRows';
+import { buildableScale } from '@/lib/report/buildable';
 import { dxfFilename, dxfNotes, dxfTitle, pdfTitle, regionLabel, reportAddress } from '@/lib/report/exportNames';
 import { siteHref } from '@/lib/report/links';
 import {
@@ -45,8 +46,8 @@ import { Skeleton } from '@/components/AsyncBlock';
 import { useToast } from '@/components/Toast';
 import { ErrorNotice, ReportNotice } from '@/components/report/ReportNotice';
 import { StepIndicator } from '@/components/report/StepIndicator';
-import { SiteMapCard } from './SiteMapCard';
 import { LayoutCard } from './LayoutCard';
+import { BuildableCard } from './BuildableCard';
 import { LandUseCard } from './LandUseCard';
 import { RuleChecklistCard } from './RuleChecklistCard';
 import { PrintRuleDetails } from './PrintRuleDetails';
@@ -217,6 +218,7 @@ export function ReportPage() {
 
   const landParcel = parcel ?? (review ? landUseParcelFromReview(review.parcel) : null);
   const rows = landParcel ? landUseRows({ parcel: landParcel, verdict, alternative: drawnAlt }) : null;
+  const buildable = buildableScale(review);
 
   // 경계·필지 정보가 없을 때 두 카드(현황 부지 · 토지이용계획)에 보여 줄 안내 — 다시 시도 버튼은 현황 부지 카드에만
   const siteLoading =
@@ -362,45 +364,45 @@ export function ReportPage() {
         </div>
       </header>
 
-      <div className={styles.grid}>
-        <SiteMapCard
-          address={address}
-          polygon={polygon}
-          shift={shift}
-          area={area}
-          region={region}
-          provider={provider}
-          onProvider={setProvider}
-          buildings={buildings}
-          loading={siteLoading}
-          fallback={parcelFallback(true)}
-        />
-        <LayoutCard
-          address={address}
-          polygon={polygon}
-          shift={shift}
-          blocker={blocker}
-          verdict={verdict}
-          sim={sim}
-          shown={shown}
-          selected={selected}
-          onSelect={onSelect}
-          reference={{ allowed: referenceAllowed, state: refState, onRequest: onReference }}
-          buildings={{ available: buildingChoice, mode: buildingMode, state: ignoreState, onChange: onBuildingMode }}
-          onProvider={setProvider}
-        />
+      {/* 1단: 배치안 3장이 화면 폭을 채움 (계산 전·불가면 지도 한 장과 이유) */}
+      <LayoutCard
+        address={address}
+        polygon={polygon}
+        shift={shift}
+        area={area}
+        blocker={blocker}
+        verdict={verdict}
+        sim={sim}
+        shown={shown}
+        selected={selected}
+        onSelect={onSelect}
+        reference={{ allowed: referenceAllowed, state: refState, onRequest: onReference }}
+        buildings={{ available: buildingChoice, mode: buildingMode, state: ignoreState, onChange: onBuildingMode }}
+        provider={provider}
+        onProvider={setProvider}
+      />
+
+      {/* 2단: 지을 수 있는 최대 규모 + 토지이용계획 | 핵심 법규 */}
+      <div data-print="page-break" className={styles.grid}>
         <div className={styles.aside}>
-          <LandUseCard rows={rows} fallback={parcelFallback(false)} />
-          <RuleChecklistCard
-            chip={verdictChip(verdict, checking)}
-            review={review}
-            phase={phase}
-            error={reviewState.error}
-            onRetry={reviewState.reload}
-            progress={progress}
-            pnu={pnu}
+          <BuildableCard
+            scale={buildable}
+            loading={review === null && (reviewState.status === 'loading' || reviewState.status === 'idle')}
+            alternative={drawnAlt}
+            noLayout={Boolean(drawnSim && (drawnSim.result?.alternatives.length ?? 0) === 0)}
+            fallback={<Skeleton lines={6} />}
           />
+          <LandUseCard rows={rows} fallback={parcelFallback(false)} />
         </div>
+        <RuleChecklistCard
+          chip={verdictChip(verdict, checking)}
+          review={review}
+          phase={phase}
+          error={reviewState.error}
+          onRetry={reviewState.reload}
+          progress={progress}
+          pnu={pnu}
+        />
       </div>
 
       {/* 인쇄 2쪽: 법규 검토 상세(화면에서는 숨김 — 항목별 '상세 보기' 페이지가 대신) + 안내·고지·출처 */}

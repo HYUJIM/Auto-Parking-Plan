@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { DisplayShift, ExistingBuilding, ExistingBuildingsMode, LatLng, LayoutLayers } from '@/lib/api/types';
 import { loadTileChoice } from '@/lib/map/tileConfig';
-import { tileUrl, type TileChoice, type TileProvider } from '@/lib/map/tileSource';
+import { TILE_MAX_ZOOM, tileUrl, type TileChoice, type TileProvider } from '@/lib/map/tileSource';
 import { layoutShapes, ringPath, staticView } from '@/lib/map/staticView';
 import { cx } from '@/lib/cx';
 import styles from './StaticMap.module.css';
@@ -32,7 +32,15 @@ interface StaticMapProps {
   tone?: 'default' | 'danger';
   /** 실제로 깔린 타일 공급자 — 지도 아래 출처 문구를 보이는 지도와 맞추려고 (tileCopy.ts) */
   onProvider?: (provider: TileProvider) => void;
+  /**
+   * 대지를 바짝 당겨 그립니다 (배치안 카드) — 여백을 줄이고 정수가 아닌 줌까지 써서 대지가 지도를 거의 채우게.
+   * 타일 서버 최대 줌보다 2.5 단계까지 더 당기고, 그 너머는 타일을 키워 씁니다.
+   */
+  close?: boolean;
 }
+
+/** close 일 때 타일 서버 최대 줌보다 더 당길 수 있는 양 */
+const CLOSE_EXTRA_ZOOM = 2.5;
 
 /**
  * 결과 페이지의 정지 지도 — 대지 경계(와 배치안 · 기존 건물)를 위성 타일 위에 그립니다.
@@ -51,6 +59,7 @@ export function StaticMap({
   className,
   tone = 'default',
   onProvider,
+  close = false,
 }: StaticMapProps) {
   const [choice, setChoice] = useState<TileChoice | null>(null);
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
@@ -76,12 +85,13 @@ export function StaticMap({
       staticView(polygon, {
         width: W,
         height: H,
-        padding: 56,
+        padding: close ? 28 : 56,
         range: choice?.source ? { minZoom: choice.source.minZoom, maxZoom: choice.source.maxZoom } : undefined,
         // 타일이 없으면(도식 지도) 맞출 위성사진도 없으므로 옮기지 않습니다
         shift: choice?.source ? shift : null,
+        ...(close ? { fractional: true, maxZoom: (choice?.source?.maxZoom ?? TILE_MAX_ZOOM) + CLOSE_EXTRA_ZOOM } : {}),
       }),
-    [polygon, choice, shift],
+    [polygon, choice, shift, close],
   );
   const shapes = useMemo(() => (view ? layoutShapes(view, layout, buildings ?? undefined) : []), [view, layout, buildings]);
   const template = choice?.source ? (mapType === 'satellite' ? choice.source.satellite : choice.source.normal) : null;
