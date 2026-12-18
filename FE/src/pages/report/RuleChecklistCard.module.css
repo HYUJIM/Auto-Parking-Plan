@@ -1,3 +1,90 @@
+/* 카드 본문 — 같은 줄 카드 높이가 맞춰질 때 아래 안내를 바닥에 붙입니다 */
+.cardBody {
+  flex: 1;
+}
+
+/* 법규 검토 결과: 요약 줄 + 항목별 통과 여부 */
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+.summaryHead {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  color: var(--color-text);
+}
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+.count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-sm);
+  color: var(--color-text-2);
+}
+.count strong {
+  font-weight: var(--weight-bold);
+  color: var(--color-text);
+}
+/* 항목별 판정 — 한 줄에 하나, 옆 카드(최대 규모)와 높이를 맞춰 늘어납니다 */
+.outcomes {
+  flex: 1;
+  display: grid;
+  grid-auto-rows: minmax(52px, 1fr);
+  gap: var(--space-2);
+}
+.outcome {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+}
+.outcomeTitle {
+  min-width: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+.o_pass {
+  color: var(--color-success);
+}
+.o_conditional {
+  color: var(--color-warning);
+}
+.o_check {
+  color: var(--color-neutral);
+}
+.o_fail {
+  color: var(--color-danger);
+}
+.note {
+  margin-top: auto;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--color-text-muted);
+}
+.basis {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+.basis > :first-child {
+  flex: none;
+  margin-top: 3px;
+}
+
 /* 주차장 설치 판단 (첫 줄) */
 .verdict {
   display: flex;
@@ -51,6 +138,23 @@
 }
 .item.tile + .item.tile {
   border-top: 0;
+}
+/* 법적 근거 · 추가로 확인할 법규 — 한 줄에 한 항목, 3줄 두 카드가 높이를 맞춰 늘어납니다 */
+.basisList,
+.manualList {
+  flex: 1;
+  display: grid;
+  grid-auto-rows: minmax(min-content, 1fr);
+  gap: var(--space-2);
+}
+.basisList .criteria,
+.manualList .criteria {
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+/* 근거 타일은 아이콘 없이 본문 | 상세 보기 두 칸 */
+.basisTile {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 .tile .title {
   font-size: var(--text-md);
@@ -219,9 +323,11 @@
     gap: 0 1.5mm;
     padding: 0.6mm 0;
   }
-  .tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1mm 3mm;
+  .tiles,
+  .basisList,
+  .manualList {
+    grid-auto-rows: auto;
+    gap: 1mm;
   }
   .tile {
     padding: 0.6mm 1.5mm;
@@ -238,7 +344,17 @@
     flex-wrap: nowrap;
     justify-content: space-between;
   }
-  .criteria,
+  .outcomes {
+    grid-auto-rows: auto;
+    gap: 1mm;
+  }
+  .outcome {
+    padding: 0.6mm 1.5mm;
+  }
+  .outcome .statusIcon {
+    width: 3.5mm;
+    height: 3.5mm;
+  }
   .detail,
   .manual {
     display: none;

@@ -48,8 +48,7 @@ import { ErrorNotice, ReportNotice } from '@/components/report/ReportNotice';
 import { StepIndicator } from '@/components/report/StepIndicator';
 import { LayoutCard } from './LayoutCard';
 import { BuildableCard } from './BuildableCard';
-import { LandUseCard } from './LandUseCard';
-import { RuleChecklistCard } from './RuleChecklistCard';
+import { ManualChecksCard, RuleBasisCard, RuleResultCard } from './RuleChecklistCard';
 import { PrintRuleDetails } from './PrintRuleDetails';
 import { ReportFootnotes } from './ReportFootnotes';
 import styles from './ReportPage.module.css';
@@ -61,7 +60,8 @@ import styles from './ReportPage.module.css';
  * 배치 계산(simulationFor — 기존 건물 유지가 기본, '철거 가정'을 고르면 그 조건으로 한 번 더, 둘 다 탭 안에서 기억).
  * 검토가 정해지면 주소에 &review= 를 붙여 새로고침·인쇄·상세 페이지가 같은 검토를 다시 씁니다.
  * 어떤 검토를 부를지 · 주소 정리 · 법규 검토 카드 상태는 lib/report/pageState.ts 의 순수 함수가 정합니다 (화면 없이 시험).
- * 화면: 머리(주소 · PNU · 기준일 · 지역, 진행 단계, 저장 버튼) → 3단(현황 부지 · 주차 배치 결과 · 토지이용계획 + 법규 검토) → 안내·고지·출처.
+ * 화면: 머리(주소 · PNU · 기준일 · 지역, 진행 단계, 저장 버튼) → 1줄 배치 추천안 3장 → 2줄 지을 수 있는 최대 규모 + 토지이용계획 | 법규 검토 결과
+ * → 3줄 법적 근거 | 추가로 확인할 법규 → 안내·고지·출처.
  * 저장: PDF 는 인쇄 창(1쪽 = 머리 + 3단, 2쪽 = 법규 검토 상세 + 안내), CAD 는 대지 경계와 고른 배치안의 DXF(EPSG:5186).
  * 화면에 그린 결과(유지/철거 가정 · 고른 배치안)가 곧 저장 대상이라 PDF·DXF 가 화면과 같습니다.
  */
@@ -219,6 +219,9 @@ export function ReportPage() {
   const landParcel = parcel ?? (review ? landUseParcelFromReview(review.parcel) : null);
   const rows = landParcel ? landUseRows({ parcel: landParcel, verdict, alternative: drawnAlt }) : null;
   const buildable = buildableScale(review);
+  const reviewLoading = review === null && (reviewState.status === 'loading' || reviewState.status === 'idle');
+  // 배치 계산은 했는데 배치안이 하나도 없음 — 최대 규모의 주차 칸 · 주차구획/차로 항목 판정에 씁니다
+  const noLayout = Boolean(drawnSim && (drawnSim.result?.alternatives.length ?? 0) === 0);
 
   // 경계·필지 정보가 없을 때 두 카드(현황 부지 · 토지이용계획)에 보여 줄 안내 — 다시 시도 버튼은 현황 부지 카드에만
   const siteLoading =
@@ -364,7 +367,7 @@ export function ReportPage() {
         </div>
       </header>
 
-      {/* 1단: 배치안 3장이 화면 폭을 채움 (계산 전·불가면 지도 한 장과 이유) */}
+      {/* 1줄: 배치 추천안 3장이 화면 폭을 채움 (계산 전·불가면 지도 한 장과 이유) */}
       <LayoutCard
         address={address}
         polygon={polygon}
@@ -382,27 +385,32 @@ export function ReportPage() {
         onProvider={setProvider}
       />
 
-      {/* 2단: 지을 수 있는 최대 규모 + 토지이용계획 | 핵심 법규 */}
-      <div data-print="page-break" className={styles.grid}>
-        <div className={styles.aside}>
-          <BuildableCard
-            scale={buildable}
-            loading={review === null && (reviewState.status === 'loading' || reviewState.status === 'idle')}
-            alternative={drawnAlt}
-            noLayout={Boolean(drawnSim && (drawnSim.result?.alternatives.length ?? 0) === 0)}
-            fallback={<Skeleton lines={6} />}
-          />
-          <LandUseCard rows={rows} fallback={parcelFallback(false)} />
-        </div>
-        <RuleChecklistCard
+      {/* 2줄: 지을 수 있는 최대 규모 + 토지이용계획 | 법규 검토 결과(통과 여부) — 두 카드 높이를 맞춥니다 */}
+      <div data-print="page-break" className={styles.row}>
+        <BuildableCard
+          scale={buildable}
+          loading={reviewLoading}
+          alternative={drawnAlt}
+          noLayout={noLayout}
+          fallback={<Skeleton lines={6} />}
+          landUseRows={rows}
+          landUseFallback={parcelFallback(false)}
+        />
+        <RuleResultCard
           chip={verdictChip(verdict, checking)}
           review={review}
           phase={phase}
           error={reviewState.error}
           onRetry={reviewState.reload}
           progress={progress}
-          pnu={pnu}
+          noLayout={noLayout}
         />
+      </div>
+
+      {/* 3줄: 법적 근거 | 추가로 확인할 법규 — 두 카드 높이를 맞춥니다 */}
+      <div className={styles.row}>
+        <RuleBasisCard review={review} loading={reviewLoading} pnu={pnu} />
+        <ManualChecksCard review={review} loading={reviewLoading} pnu={pnu} />
       </div>
 
       {/* 인쇄 2쪽: 법규 검토 상세(화면에서는 숨김 — 항목별 '상세 보기' 페이지가 대신) + 안내·고지·출처 */}

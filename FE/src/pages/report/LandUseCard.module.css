@@ -1,33 +1,52 @@
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-sm);
-  table-layout: fixed;
+/* 카드 폭에 따라 1열 ↔ 2열로 전환 (컨테이너 쿼리) */
+.wrap {
+  container-type: inline-size;
 }
-.table tr + tr th,
-.table tr + tr td {
-  border-top: 1px solid var(--color-border);
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin: 0;
 }
-.table th,
-.table td {
-  padding: var(--space-2) 0;
-  vertical-align: top;
-  text-align: left;
+@container (inline-size >= 420px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
-.table th {
-  width: 36%;
-  padding-right: var(--space-3);
+
+.cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+}
+.wide {
+  grid-column: 1 / -1;
+}
+.stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+}
+
+.cell dt {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
   font-weight: var(--weight-medium);
   color: var(--color-text-muted);
 }
-.table th > span {
-  display: block;
-}
-.table th > :not(:first-child) {
-  margin-top: var(--space-1);
-}
-.table td {
+.cell dd {
+  margin: 0;
   min-width: 0;
+  font-size: var(--text-sm);
   color: var(--color-text);
   overflow-wrap: anywhere;
 }
@@ -46,12 +65,10 @@
 }
 
 /* 건설 불가 판정의 근거 줄 */
-.highlight th,
-.highlight td {
+.highlight {
   background: var(--color-danger-soft);
 }
-.highlight th {
-  padding-left: var(--space-2);
+.highlight dt {
   color: var(--color-danger);
 }
 .highlight .value {
@@ -60,13 +77,13 @@
 
 .tags {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
 }
 .tag {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
   min-width: 0;
 }
 .tagName {
@@ -77,26 +94,18 @@
   color: var(--color-text-muted);
 }
 
-/* 인쇄 1쪽 전용 용도지구·구역 한 줄 글 — 화면에서는 배지 목록 */
+/* 인쇄 전용 용도지구·구역 한 줄 글 — 화면에서는 배지 목록 */
 .tagsPrint {
   display: none;
 }
 
-/*
- * 인쇄 1쪽: 줄 ≈ 5.8mm(8pt 한 줄 + 위아래 0.8), 이름 칸 24mm('용도지구·구역'이 한 줄에 들어가는 폭)로 값 칸을 넓히고,
- * 용도지구·구역은 배지 목록(지정마다 한 줄 ≈ 6.4mm) 대신 '이름(관계) · …' 한 줄 글(7pt, 보통 2~3줄)로 — 카드 ≈ 78mm.
- */
 @media print {
-  .table th,
-  .table td {
-    padding: 0.8mm 0;
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1mm 1.5mm;
   }
-  .table th {
-    width: 24mm;
-    padding-right: 2mm;
-  }
-  .highlight th {
-    padding-left: 1mm;
+  .cell {
+    padding: 0.8mm 1.5mm;
   }
   .tags {
     display: none;

@@ -9,7 +9,7 @@
   display: block;
   width: 100%;
   height: auto;
-  max-height: 360px;
+  max-height: 260px;
   overflow: visible;
 }
 
@@ -103,6 +103,6 @@
     padding: 0;
   }
   .svg {
-    max-height: 62mm;
+    max-height: 48mm;
   }
 }
