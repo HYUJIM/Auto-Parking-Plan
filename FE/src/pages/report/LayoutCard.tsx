@@ -6,7 +6,7 @@ import { describeShift } from '@/lib/map/geo';
 import { tileSourceText } from '@/lib/map/tileCopy';
 import type { ParkingVerdict } from '@/lib/report/verdict';
 import type { LayoutBlocker } from '@/lib/report/pageState';
-import { altLetter, angleLabel, efficiencyText, layoutMetricRows } from '@/lib/report/layoutMetrics';
+import { altLetter, angleLabel, efficiencyText, formatConstraintReasons, layoutMetricRows } from '@/lib/report/layoutMetrics';
 import { radioKeyTarget } from '@/lib/report/radioKeys';
 import {
   buildingNotes,
@@ -57,6 +57,8 @@ interface LayoutCardProps {
     mode: ExistingBuildingsMode;
     state: AsyncState<ParkingSimulation>;
     onChange: (mode: ExistingBuildingsMode) => void;
+    /** 유지 계산에서 배치안이 0개라 철거 가정으로 자동 전환된 상태 */
+    autoFallback?: boolean;
   };
   /** 실제로 깔린 타일 공급자 — 카드 아래 출처 문구 */
   provider: TileProvider | null;
@@ -93,7 +95,7 @@ export function LayoutCard({
   const alternatives = drawn?.result?.alternatives ?? [];
   const alt = drawn ? selected : null;
   const overlay = buildingOverlay(drawn);
-  const notes = buildingNotes(drawn, alt);
+  const notes = buildingNotes(drawn, alt, { autoFallback: buildings.autoFallback });
   const count = alternatives.length;
 
   const siteMap = (children?: ReactNode) =>
@@ -166,7 +168,16 @@ export function LayoutCard({
           />
         ) : (
           <Solo map={siteMap()}>
-            <ReportNotice title={reasonText('NO_FEASIBLE_LAYOUT')}>
+            <ReportNotice
+              title={reasonText('NO_FEASIBLE_LAYOUT')}
+              action={
+                buildings.available && buildings.mode === 'keep' ? (
+                  <Button variant="primary" size="sm" onClick={() => buildings.onChange('ignore')}>
+                    {t.tryIgnore}
+                  </Button>
+                ) : undefined
+              }
+            >
               {buildings.available && buildings.mode === 'keep' && <p>{t.emptyHint}</p>}
             </ReportNotice>
           </Solo>
@@ -180,7 +191,13 @@ export function LayoutCard({
       )}
 
       {drawn && (count > 0 || overlay) && <Legend layout={count > 0} building={overlay?.drawAs ?? null} />}
-      {drawn && <Reasons codes={reasonsWithoutNotes([...drawn.constraintReasons, ...(alt?.constraintReasons ?? [])], notes)} />}
+      {drawn && (
+        <Reasons
+          codes={reasonsWithoutNotes([...drawn.constraintReasons, ...(alt?.constraintReasons ?? [])], notes).filter(
+            (c) => count > 0 || c !== 'NO_FEASIBLE_LAYOUT',
+          )}
+        />
+      )}
       {provider && polygon.length >= 3 && (
         <p className={mapStyles.attribution}>
           {tileSourceText(provider)}
@@ -457,16 +474,16 @@ function reasonText(code: string): string {
   return (content.site.layout.constraintReasons as Record<string, string>)[code] ?? code;
 }
 
-/** BE constraint_reasons → 한글 (같은 코드는 한 번, 모르는 코드는 그대로) */
+/** BE constraint_reasons → 한글 (각도 접미사 포함 코드를 묶어 영어 원문 노출을 막음) */
 function Reasons({ codes }: { codes: string[] }) {
-  const unique = [...new Set(codes)];
-  if (unique.length === 0) return null;
+  const lines = formatConstraintReasons(codes);
+  if (lines.length === 0) return null;
   return (
     <ul className={styles.reasons}>
-      {unique.map((c) => (
-        <li key={c}>
+      {lines.map((text) => (
+        <li key={text}>
           <Icon name="info" size={13} />
-          {reasonText(c)}
+          {text}
         </li>
       ))}
     </ul>

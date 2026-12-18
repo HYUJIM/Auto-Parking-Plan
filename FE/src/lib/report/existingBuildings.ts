@@ -4,6 +4,8 @@ import type {
   ExistingBuildingsMode,
   ExistingBuildingsStatus,
   LayoutAlternative,
+  LayoutFeature,
+  LayoutLayers,
   ParkingSimulation,
 } from '@/lib/api/types';
 import { content, fmt } from '@/lib/content';
@@ -24,6 +26,33 @@ type SimLike = Pick<ParkingSimulation, 'simulated' | 'existingBuildings'>;
 export function canChooseBuildings(base: SimLike | null | undefined): boolean {
   const eb = base?.simulated ? base.existingBuildings : null;
   return Boolean(eb && eb.count > 0 && (eb.status === 'applied' || eb.status === 'ignored'));
+}
+
+/**
+ * 기본 기존 건물 처리 모드 — 유지(keep) 계산이 기존 건물 때문에 배치안을 하나도 못 찾았으면
+ * 철거 가정(ignore)을 기본으로 전환해 지도 위 배치안을 바로 보여 줍니다. (사용자가 직접 유지로 돌릴 수 있음)
+ */
+export function defaultBuildingMode(
+  base: Pick<ParkingSimulation, 'simulated' | 'existingBuildings' | 'result'> | null | undefined,
+): ExistingBuildingsMode {
+  if (!canChooseBuildings(base)) return 'keep';
+  return (base?.result?.alternatives.length ?? 0) === 0 ? 'ignore' : 'keep';
+}
+
+/** 인터랙티브 지도 미리보기용 — 배치안 레이어에 기존 건물 외곽선(주차구획 위 · 출입구 아래)을 함께 묶습니다 */
+export function layersWithBuildings(layers: LayoutLayers | null, overlay: BuildingOverlay | null): LayoutLayers | null {
+  if (!layers && (!overlay || overlay.footprints.length === 0)) return null;
+  const base = layers?.features ?? [];
+  if (!overlay || overlay.footprints.length === 0) return layers;
+  const layer = overlay.drawAs === 'ignore' ? 'building_demolished' : 'building';
+  const buildings: LayoutFeature[] = overlay.footprints.map((b) => ({
+    type: 'Feature',
+    geometry: b.geometry,
+    properties: { layer },
+  }));
+  const gates = base.filter((f) => f.properties.layer === 'gate' || f.properties.layer === 'gate_opening');
+  const lower = base.filter((f) => f.properties.layer !== 'gate' && f.properties.layer !== 'gate_opening');
+  return { type: 'FeatureCollection', features: [...lower, ...buildings, ...gates] };
 }
 
 /**
@@ -60,14 +89,16 @@ export interface BuildingNote {
   code: string | null;
 }
 
-/** 기존 건물 반영 문장: applied → 피해 배치(면적·이격), ignored → 철거 가정, unavailable → 반영 못함(경고), none → 없음 */
-export function buildingStatusNote(eb: ExistingBuildings | null | undefined): BuildingNote | null {
+/** 기존 건물 반영 문장: applied → 피해 배치(면적·이격), ignored → 철거 가정(자동 전환 시 이유 포함), unavailable → 반영 못함(경고), none → 없음 */
+export function buildingStatusNote(eb: ExistingBuildings | null | undefined, opts?: { autoFallback?: boolean }): BuildingNote | null {
   if (!eb) return null;
   const t = content.report.layout.buildings;
   if (eb.status === 'unavailable') return { tone: 'warning', text: t.unavailable, code: 'EXISTING_BUILDINGS_UNAVAILABLE' };
   if (eb.count <= 0) return null;
   const n = formatInt(eb.count);
-  if (eb.status === 'ignored') return { tone: 'info', text: fmt(t.ignored, { n }), code: null };
+  if (eb.status === 'ignored') {
+    return { tone: 'info', text: fmt(opts?.autoFallback ? t.autoIgnored : t.ignored, { n }), code: null };
+  }
   if (eb.status !== 'applied') return null;
   const lead = eb.areaM2 !== null && eb.areaM2 > 0 ? fmt(t.applied, { n, area: formatArea(eb.areaM2) }) : fmt(t.appliedNoArea, { n });
   const clearance = eb.clearanceM !== null && eb.clearanceM > 0 ? fmt(t.clearance, { clearance: formatNumber(eb.clearanceM) }) : '';
@@ -81,10 +112,11 @@ export function buildingStatusNote(eb: ExistingBuildings | null | undefined): Bu
 export function buildingNotes(
   sim: Pick<ParkingSimulation, 'simulated' | 'existingBuildings' | 'constraintReasons'> | null | undefined,
   alt: Pick<LayoutAlternative, 'layers' | 'metrics' | 'constraintReasons'> | null | undefined,
+  opts?: { autoFallback?: boolean },
 ): BuildingNote[] {
   if (!sim?.simulated) return [];
   const notes: BuildingNote[] = [];
-  const status = buildingStatusNote(sim.existingBuildings);
+  const status = buildingStatusNote(sim.existingBuildings, opts);
   if (status) notes.push(status);
   const split =
     (alt?.constraintReasons ?? []).includes('SITE_SPLIT_BY_BUILDINGS') || sim.constraintReasons.includes('SITE_SPLIT_BY_BUILDINGS');

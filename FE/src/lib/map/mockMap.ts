@@ -15,7 +15,10 @@ import type { TileChoice, TileProvider } from './tileSource';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const MIN_ZOOM = 6;
-const MAX_ZOOM = 19;
+/** 필지 자동 맞춤 최대 줌 (타일 서버 최대 줌 19 를 한 단계 확대해 소형 필지 배치안도 선명하게) */
+const FIT_MAX_ZOOM = 20;
+/** 수동 확대 최대 줌 (네이버 지도와 같은 21 단계 — 타일 서버 최대 줌 이상은 타일을 키워 그림) */
+const MAX_ZOOM = 21;
 const DEFAULT_PADDING: FitPadding = { top: 48, right: 48, bottom: 48, left: 48 };
 
 type Handler<K extends keyof MapEvents> = (payload: MapEvents[K]) => void;
@@ -179,7 +182,7 @@ export class MockMapAdapter implements MapAdapter {
   fitBounds(points: LatLng[], padding?: Partial<FitPadding>): void {
     if (!points.length) return;
     const pad = { ...DEFAULT_PADDING, ...padding };
-    const { center, zoom } = fitZoom(points, this.width || 800, this.height || 600, pad, MIN_ZOOM, MAX_ZOOM);
+    const { center, zoom } = fitZoom(points, this.width || 800, this.height || 600, pad, MIN_ZOOM, FIT_MAX_ZOOM);
     this.center = center;
     const changed = zoom !== this.zoom;
     this.zoom = zoom;
@@ -337,7 +340,7 @@ export class MockMapAdapter implements MapAdapter {
     if (this.site) {
       if (this.site.polygon.length > 2) {
         const d = this.site.polygon.map((p, i) => `${i ? 'L' : 'M'}${this.pt(p, vp)}`).join(' ') + ' Z';
-        parts.push(`<path class="mm-site" d="${d}"/>`);
+        parts.push(`<path class="mm-site${this.layout ? ' has-layout' : ''}" d="${d}"/>`);
       }
       if (this.site.areaLabel && this.site.polygon.length) {
         const c = this.toScreen(centroid(this.site.polygon), vp);

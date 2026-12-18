@@ -19,6 +19,45 @@ export function angleLabel(angle: string): string {
 }
 
 /**
+ * BE constraint_reasons 목록 → 한글 문장 목록.
+ * `LIMIT_SITE_WIDTH_NARROW:PERPENDICULAR_90` 처럼 주차 방식이 붙은 코드는 같은 사유끼리 한 줄로 묶어
+ * 영어 내부 코드가 화면에 노출되지 않게 합니다.
+ */
+export function formatConstraintReasons(codes: readonly string[]): string[] {
+  const dict = content.site.layout.constraintReasons as Record<string, string>;
+  const angles = content.site.layout.angles as Record<string, string>;
+  const grouped = new Map<string, string[]>();
+
+  for (const raw of codes) {
+    const idx = raw.indexOf(':');
+    if (idx <= 0) continue;
+    const base = raw.slice(0, idx);
+    const suffix = raw.slice(idx + 1);
+    if (!Object.hasOwn(angles, suffix)) continue;
+    const list = grouped.get(base) ?? [];
+    if (!list.includes(angles[suffix])) list.push(angles[suffix]);
+    grouped.set(base, list);
+  }
+
+  const emitted = new Set<string>();
+  const out: string[] = [];
+  for (const raw of codes) {
+    const idx = raw.indexOf(':');
+    const base = idx > 0 && Object.hasOwn(angles, raw.slice(idx + 1)) ? raw.slice(0, idx) : raw;
+    if (emitted.has(base)) continue;
+    emitted.add(base);
+    const baseText = dict[base] ?? base;
+    const angleList = grouped.get(base);
+    out.push(
+      angleList && angleList.length > 0
+        ? fmt(content.report.layout.reasonWithAngles, { base: baseText, angles: angleList.join(' · ') })
+        : baseText,
+    );
+  }
+  return out;
+}
+
+/**
  * 출입구 — 개수는 레이어의 출입구 점(없으면 개구부 선)을 셉니다 (둘 다 없으면 폭 값이 있을 때 1개소).
  * 보통은 1개소이고, 건물로 대지가 나뉘면(SITE_SPLIT_BY_BUILDINGS) BE 가 영역마다 하나씩 MultiPoint 로 주고 어댑터가 점마다 feature 로 나눕니다.
  * BE metrics 에는 출입구 수가 없어 도형에서만 셉니다.

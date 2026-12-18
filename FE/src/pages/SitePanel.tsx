@@ -1,24 +1,30 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   isPnu,
   type AddressHit,
   type DataNotice,
+  type ExistingBuildingsMode,
   type LandUse,
+  type LayoutAlternative,
   type Parcel,
   type ParcelBuilding,
+  type ParkingSimulation,
   type ReviewProgress,
   type RuleReview,
   type RuleStatus,
   type SiteData,
 } from '@/lib/api/types';
 import { resolveSite } from '@/lib/api/parcel';
-import { reviewForParcel } from '@/lib/api/review';
+import { isParkingNotPermitted, reviewForParcel } from '@/lib/api/review';
 import { describeApiError } from '@/lib/api/errors';
 import { getCachedHit } from '@/lib/api/hitCache';
 import { addRecentSearch } from '@/lib/api/recent';
 import { useAsync, type AsyncState } from '@/lib/useAsync';
 import { reportHref, siteHref } from '@/lib/report/links';
+import { altLetter, angleLabel } from '@/lib/report/layoutMetrics';
+import { buildingNotes, buildingOverlay, layersWithBuildings } from '@/lib/report/existingBuildings';
+import { useParkingSimulation } from '@/lib/report/useParkingSimulation';
 import { useMap } from '@/lib/map/MapContext';
 import { content, fmt } from '@/lib/content';
 import { cx } from '@/lib/cx';
@@ -58,7 +64,7 @@ export function SitePanel() {
   const pnuValid = isPnu(rawPnu);
   const pnu = pnuValid ? rawPnu : '';
   const navigate = useNavigate();
-  const { setScene, setPreviewPins } = useMap();
+  const { scene, setScene, setPreviewPins, setLayout } = useMap();
   /** 진행 상태는 필지별로 — 다른 필지의 늦은 알림이 지금 필지에 보이지 않게 */
   const [progress, setProgress] = useState<{ pnu: string; value: ReviewProgress } | null>(null);
   const headRef = useRef<HTMLElement>(null);
@@ -128,7 +134,40 @@ export function SitePanel() {
     (site?.kind === 'pending' ? (site.hit?.roadAddress ?? '') : siteState.status === 'error' ? (cachedHit?.roadAddress ?? '') : '');
 
   // 결과 보기 — 필지만 받으면 열 수 있습니다. 검토가 끝났으면 검토 id 를 함께 넘겨 결과 리포트가 바로 그 검토를 씁니다
-  const reviewId = rulesState.status === 'success' ? (rulesState.data?.reviewId ?? null) : null;
+  const review = rulesState.status === 'success' ? rulesState.data : null;
+  const reviewId = review?.reviewId ?? null;
+  const simEnabled = Boolean(parcel && parcel.polygon.length >= 3 && review?.supported && reviewId);
+  const {
+    simState,
+    sim,
+    buildingChoice,
+    buildingMode,
+    ignoreState,
+    onBuildingMode,
+    shown,
+    alternatives,
+    selected,
+    onSelect: onSelectAlt,
+    autoLoading,
+    autoFallback,
+  } = useParkingSimulation(reviewId ?? '', simEnabled);
+
+  const notPermitted = Boolean(sim && isParkingNotPermitted(sim));
+  const drawnSim = !notPermitted && !autoLoading && shown?.simulated ? shown : null;
+  const drawnOverlay = useMemo(() => buildingOverlay(drawnSim), [drawnSim]);
+  const mapLayers = useMemo(
+    () => (drawnSim ? layersWithBuildings(selected?.layers ?? null, drawnOverlay) : null),
+    [drawnSim, selected, drawnOverlay],
+  );
+
+  // 계산된 주차 배치안(과 기존 건물 외곽선)을 이용화면 지도 위에 바로 그립니다
+  useEffect(() => {
+    if (scene.kind !== 'site' || scene.parcel.pnu !== parcel?.pnu) return;
+    setLayout(mapLayers);
+  }, [scene, parcel?.pnu, mapLayers, setLayout]);
+
+  useEffect(() => () => setLayout(null), [setLayout]);
+
   const canOpenResult = Boolean(pnu && parcel);
   const onOpenResult = () => {
     if (canOpenResult) navigate(reportHref(pnu, reviewId));
@@ -169,7 +208,28 @@ export function SitePanel() {
                   <NoticeBanner notices={data.parcel.dataNotices} />
                   <SummaryGrid parcel={data.parcel} />
                   {data.parcel.inSuseong ? (
-                    <ReviewStatus state={rulesState} progress={reviewProgress} onRetry={retryReview} />
+                    <>
+                      <ReviewStatus state={rulesState} progress={reviewProgress} onRetry={retryReview} />
+                      {simEnabled && (
+                        <LayoutPreview
+                          simState={simState}
+                          sim={sim}
+                          shown={drawnSim}
+                          alternatives={alternatives}
+                          selected={selected}
+                          onSelect={onSelectAlt}
+                          notPermitted={notPermitted}
+                          autoLoading={autoLoading}
+                          autoFallback={autoFallback}
+                          buildings={{
+                            available: buildingChoice,
+                            mode: buildingMode,
+                            state: ignoreState,
+                            onChange: onBuildingMode,
+                          }}
+                        />
+                      )}
+                    </>
                   ) : (
                     <Unsupported />
                   )}
@@ -460,6 +520,138 @@ function ReviewError({ error, onRetry }: { error: Error | null; onRetry: () => v
         </Button>
       )}
     </div>
+  );
+}
+
+function LayoutPreview({
+  simState,
+  sim,
+  shown,
+  alternatives,
+  selected,
+  onSelect,
+  notPermitted,
+  autoLoading,
+  autoFallback,
+  buildings,
+}: {
+  simState: AsyncState<ParkingSimulation>;
+  sim: ParkingSimulation | null;
+  shown: ParkingSimulation | null;
+  alternatives: LayoutAlternative[];
+  selected: LayoutAlternative | null;
+  onSelect: (alt: LayoutAlternative) => void;
+  notPermitted: boolean;
+  autoLoading: boolean;
+  autoFallback: boolean;
+  buildings: {
+    available: boolean;
+    mode: ExistingBuildingsMode;
+    state: AsyncState<ParkingSimulation>;
+    onChange: (mode: ExistingBuildingsMode) => void;
+  };
+}) {
+  const titleId = useId();
+  const l = content.site.layout;
+  const rl = content.report.layout;
+  const loading = simState.status === 'loading' || autoLoading;
+  const notes = buildingNotes(shown, selected, { autoFallback });
+
+  return (
+    <section className={styles.layoutCard} aria-labelledby={titleId}>
+      <div className={styles.layoutHead}>
+        <h3 id={titleId} className={styles.reviewTitle}>
+          <Icon name="layout-grid" size={16} className={styles.reviewTitleIcon} />
+          {l.title}
+        </h3>
+        {shown?.referenceOnly ? (
+          <Badge variant="check" icon="alert-circle">
+            {rl.referenceBadge}
+          </Badge>
+        ) : alternatives.length > 0 ? (
+          <Badge variant="primary">{l.selected}</Badge>
+        ) : null}
+      </div>
+
+      {loading ? (
+        <p role="status" className={styles.progress}>
+          <Icon name="loader" size={14} className={styles.spin} />
+          {l.running}
+        </p>
+      ) : simState.status === 'error' ? (
+        <ReviewError error={simState.error} onRetry={simState.reload} />
+      ) : notPermitted ? (
+        <div className={styles.layoutWarn} role="status">
+          <Badge variant="danger" icon="alert-circle">
+            {l.notPermittedBadge}
+          </Badge>
+          <p className={styles.reviewNote}>{sim?.eligibility.reason ?? l.notPermitted}</p>
+        </div>
+      ) : shown ? (
+        <div className={styles.reviewBody}>
+          {alternatives.length > 0 ? (
+            <div className={styles.altPills} role="group" aria-label={l.title}>
+              {alternatives.map((a) => {
+                const active = a.code === selected?.code;
+                return (
+                  <button
+                    key={a.code}
+                    type="button"
+                    aria-pressed={active}
+                    className={cx(styles.altPill, active && styles.altPillActive)}
+                    onClick={() => onSelect(a)}
+                  >
+                    <span className={styles.altPillCode}>{altLetter(a.code)}</span>
+                    <span className={styles.altPillMeta}>
+                      <span className={styles.altPillAngle}>{angleLabel(a.angle)}</span>
+                      <strong className="numeric">{fmt(rl.altCount, { n: formatInt(a.stallCount) })}</strong>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className={styles.layoutEmpty}>
+              <p className={styles.reviewNote}>{l.constraintReasons.NO_FEASIBLE_LAYOUT}</p>
+              {buildings.available && buildings.mode === 'keep' && (
+                <Button variant="secondary" size="sm" onClick={() => buildings.onChange('ignore')}>
+                  {rl.tryIgnore}
+                </Button>
+              )}
+            </div>
+          )}
+
+          {buildings.available && (
+            <div className={styles.buildingBar}>
+              <span className={styles.buildingBarLabel}>{rl.buildings.label}</span>
+              <div className={styles.buildingSegs} role="group" aria-label={rl.buildings.label}>
+                {(['keep', 'ignore'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={buildings.mode === m}
+                    className={cx(styles.buildingSeg, buildings.mode === m && styles.buildingSegActive)}
+                    onClick={() => buildings.onChange(m)}
+                  >
+                    {m === 'keep' ? rl.buildings.keep : rl.buildings.ignore}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {notes.map((n) => (
+            <p key={n.text} className={styles.reviewNote}>
+              {n.text}
+            </p>
+          ))}
+          {shown.referenceOnly && <p className={styles.reviewNote}>{shown.eligibility.reason ?? l.referenceOnlyDesc}</p>}
+          {buildings.mode === 'ignore' && buildings.state.status === 'error' && (
+            <ReviewError error={buildings.state.error} onRetry={buildings.state.reload} />
+          )}
+        </div>
+      ) : null}
+    </section>
   );
 }
 

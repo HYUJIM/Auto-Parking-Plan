@@ -4,7 +4,7 @@ import { toParkingSimulation } from '@/lib/api/beAdapters';
 import type { LayoutAlternative } from '@/lib/api/types';
 import simulationS02 from '@/lib/api/__fixtures__/simulation_S02.json';
 import simulationSplit from '@/lib/api/__fixtures__/simulation_buildings_split.json';
-import { altLetter, angleLabel, efficiencyText, gateInfo, gatePlanText, layoutMetricRows } from './layoutMetrics';
+import { altLetter, angleLabel, efficiencyText, formatConstraintReasons, gateInfo, gatePlanText, layoutMetricRows } from './layoutMetrics';
 
 const sim = toParkingSimulation(simulationS02 as BeParkingSimulation);
 const [altA, altB] = sim.result!.alternatives;
@@ -65,5 +65,22 @@ describe('배치안 표시 값', () => {
     ]);
     const partial = layoutMetricRows(alt({ usable_area_m2: 100, aisle_width_m: 5, stall_width_m: 2 }));
     expect(partial.map((r) => r.key)).toEqual(['usable', 'aisle']);
+  });
+
+  it('각도 접미사가 붙은 제약 사유 코드는 한글 한 줄로 묶고 중복을 없앤다', () => {
+    expect(
+      formatConstraintReasons([
+        'LIMIT_SITE_WIDTH_NARROW',
+        'LIMIT_SITE_WIDTH_NARROW:PERPENDICULAR_90',
+        'LIMIT_SITE_WIDTH_NARROW:ANGLE_60',
+        'LIMIT_SITE_WIDTH_NARROW:ANGLE_45',
+        'LIMIT_SITE_WIDTH_NARROW:PARALLEL_0',
+        'NO_FEASIBLE_LAYOUT',
+      ]),
+    ).toEqual([
+      '대지 폭이 좁아 배치가 제한됩니다 (직각 주차 · 60° 대향 주차 · 45° 대향 주차 · 평행 주차)',
+      '법정 치수로 들어가는 배치가 없습니다',
+    ]);
+    expect(formatConstraintReasons(['GATE_SNAPPED', 'GATE_SNAPPED'])).toEqual(['출입구 위치를 경계로 옮겨 계산했습니다']);
   });
 });
