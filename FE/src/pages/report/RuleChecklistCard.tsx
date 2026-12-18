@@ -1,28 +1,37 @@
 import { Link } from 'react-router-dom';
 import type { IconName } from '@/design/icons';
-import type { ManualCheck, ReviewProgress, RuleItem, RuleReview, RuleStatus } from '@/lib/api/types';
+import type { BadgeVariant } from '@/components/Badge';
+import type { ManualCheck, ReviewProgress, RuleItem, RuleReview } from '@/lib/api/types';
 import type { ChecklistPhase } from '@/lib/report/pageState';
 import { ruleDetailHref } from '@/lib/report/links';
 import { reviewProgressText, type VerdictChip } from '@/lib/report/summary';
+import { basisLine, ruleOutcome, summarizeOutcomes, type RuleOutcome } from '@/lib/report/ruleOutcome';
 import { content, fmt } from '@/lib/content';
 import { cx } from '@/lib/cx';
 import { Badge } from '@/components/Badge';
 import { Icon } from '@/components/Icon';
 import { Skeleton } from '@/components/AsyncBlock';
-import { StatusBadge } from '@/components/RuleItem';
 import { ReportCard } from '@/components/report/ReportCard';
 import { ErrorNotice, ReportNotice } from '@/components/report/ReportNotice';
 import styles from './RuleChecklistCard.module.css';
 
-const STATUS_ICON: Record<RuleStatus, IconName> = {
-  REVIEWABLE: 'check-circle',
-  CONDITIONAL: 'alert-circle',
-  MANUAL_CHECK: 'info',
+const OUTCOME_ICON: Record<RuleOutcome, IconName> = {
+  pass: 'check-circle',
+  conditional: 'alert-circle',
+  check: 'info',
+  fail: 'alert-circle',
 };
+const OUTCOME_BADGE: Record<RuleOutcome, BadgeVariant> = {
+  pass: 'ok',
+  conditional: 'check',
+  check: 'manual',
+  fail: 'danger',
+};
+const OUTCOME_ORDER: RuleOutcome[] = ['pass', 'conditional', 'check', 'fail'];
 
 const STEP_ICON: Record<string, IconName> = { done: 'check', running: 'loader', failed: 'alert-circle' };
 
-interface RuleChecklistCardProps {
+interface RuleResultCardProps {
   /** 주차장 설치 판단 칩 */
   chip: VerdictChip;
   review: RuleReview | null;
@@ -31,19 +40,19 @@ interface RuleChecklistCardProps {
   error: unknown;
   onRetry: () => void;
   progress: ReviewProgress | null;
-  pnu: string;
+  /** 배치 계산을 했는데 배치안이 0개 — 주차구획 · 차로 항목을 '미충족'으로 */
+  noLayout: boolean;
 }
 
 /**
- * 오른쪽 '법규 검토' 체크리스트 — 첫 줄은 주차장 설치 판단(BE 판정), 이어서 핵심 법규 항목(상태 아이콘 · 제목 · 기준 · 상태 배지 · 상세 보기)과
- * 별도 확인 항목. 상세 보기는 /report/rules/{항목 코드} 로, 같은 검토 id 를 넘겨 새 검토를 만들지 않습니다.
- * 인쇄 1쪽에서는 기준 줄을 빼고 별도 확인 항목을 '2쪽 참고' 한 줄로 접습니다 (항목별 상세는 2쪽 '법규 검토 상세').
+ * 둘째 줄 오른쪽 '법규 검토 결과' — 주차장 설치 판단(BE 판정) + 핵심 법규 항목별 통과 여부(충족 · 조건부 · 확인 필요 · 미충족).
+ * 기준 문장과 근거 법령은 셋째 줄 '법적 근거' 카드에, 자동 판정하지 않는 조건은 '추가로 확인할 법규' 카드에 둡니다.
  * 검토 요청이 없을 때(필지 조회 실패 · 대기 필지)는 '검토 중'이라고 하지 않고 그 이유를 보여 줍니다.
  */
-export function RuleChecklistCard({ chip, review, phase, error, onRetry, progress, pnu }: RuleChecklistCardProps) {
+export function RuleResultCard({ chip, review, phase, error, onRetry, progress, noLayout }: RuleResultCardProps) {
   const t = content.report.rules;
   return (
-    <ReportCard title={t.title} desc={review?.supported ? fmt(t.desc, { n: review.items.length, m: review.manual.length }) : undefined}>
+    <ReportCard title={t.resultTitle} desc={t.resultDesc} bodyClassName={styles.cardBody}>
       <div className={styles.verdict}>
         <span className={styles.verdictLabel}>
           <Icon name="car" size={18} />
@@ -59,27 +68,7 @@ export function RuleChecklistCard({ chip, review, phase, error, onRetry, progres
           <p>{content.site.unsupported.desc}</p>
         </ReportNotice>
       ) : phase === 'ready' && review ? (
-        <>
-          <ul className={styles.tiles}>
-            {review.items.map((item) => (
-              <RuleRow key={item.id} item={item} href={ruleDetailHref(item.id, pnu, review.reviewId)} />
-            ))}
-          </ul>
-          {review.manual.length > 0 && (
-            <div className={styles.manual}>
-              <h3 className={styles.h3}>{t.manualTitle}</h3>
-              <ul className={styles.list}>
-                {review.manual.map((m) => (
-                  <ManualRow key={m.id} item={m} href={ruleDetailHref(m.id, pnu, review.reviewId)} />
-                ))}
-              </ul>
-            </div>
-          )}
-          {/* 인쇄 전용 한 줄 — 2쪽 '법규 검토 상세'(PrintRuleDetails)가 있을 때만 */}
-          {review.items.length + review.manual.length > 0 && (
-            <p className={styles.printNote}>{review.manual.length > 0 ? fmt(t.printManual, { n: review.manual.length }) : t.printMore}</p>
-          )}
-        </>
+        <Outcomes review={review} noLayout={noLayout} />
       ) : phase === 'error' ? (
         <ErrorNotice error={error} onRetry={onRetry} />
       ) : phase === 'pendingParcel' ? (
@@ -95,6 +84,102 @@ export function RuleChecklistCard({ chip, review, phase, error, onRetry, progres
   );
 }
 
+function Outcomes({ review, noLayout }: { review: RuleReview; noLayout: boolean }) {
+  const t = content.report.rules;
+  const sum = summarizeOutcomes(review, { noLayout });
+  return (
+    <>
+      <div className={styles.summary}>
+        <p className={styles.summaryHead}>{fmt(t.resultSummary, { total: sum.total, pass: sum.pass })}</p>
+        <ul className={styles.counts} aria-label={t.resultTitle}>
+          {OUTCOME_ORDER.filter((o) => sum[o] > 0).map((o) => (
+            <li key={o} className={cx(styles.count, styles[`o_${o}`])}>
+              <Icon name={OUTCOME_ICON[o]} size={14} />
+              {t.outcome[o]} <strong className="numeric">{sum[o]}</strong>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <ul className={styles.outcomes}>
+        {review.items.map((item) => {
+          const o = ruleOutcome(item, { noLayout });
+          return (
+            <li key={item.id} className={styles.outcome}>
+              <Icon name={OUTCOME_ICON[o]} size={20} className={cx(styles.statusIcon, styles[`o_${o}`])} />
+              <span className={styles.outcomeTitle}>{item.title}</span>
+              <Badge variant={OUTCOME_BADGE[o]}>{t.outcome[o]}</Badge>
+            </li>
+          );
+        })}
+      </ul>
+      <p className={styles.note}>{t.outcomeNote}</p>
+    </>
+  );
+}
+
+interface RuleListProps {
+  review: RuleReview | null;
+  /** 검토를 기다리는 중이면 뼈대를 보여 줍니다 */
+  loading: boolean;
+  pnu: string;
+}
+
+/** 셋째 줄 왼쪽 '법적 근거' — 핵심 법규 항목별 기준 문장 + 근거 법령 + 상세 보기 (2열 타일) */
+export function RuleBasisCard({ review, loading, pnu }: RuleListProps) {
+  const t = content.report.rules;
+  return (
+    <ReportCard title={t.basisTitle} desc={t.basisDesc} bodyClassName={styles.cardBody}>
+      {review?.supported ? (
+        <ul className={styles.basisList}>
+          {review.items.map((item) => (
+            <BasisTile key={item.id} item={item} href={ruleDetailHref(item.id, pnu, review.reviewId)} />
+          ))}
+        </ul>
+      ) : loading ? (
+        <Skeleton lines={6} />
+      ) : (
+        <ReportNotice title={t.unavailable} />
+      )}
+      {review && review.items.length + review.manual.length > 0 && (
+        <p className={styles.printNote}>{review.manual.length > 0 ? fmt(t.printManual, { n: review.manual.length }) : t.printMore}</p>
+      )}
+    </ReportCard>
+  );
+}
+
+/** 셋째 줄 오른쪽 '추가로 확인할 법규' — 자동 판정하지 않는 조건(도로·건축선·높이·추가 규제 등) */
+export function ManualChecksCard({ review, loading, pnu }: RuleListProps) {
+  const t = content.report.rules;
+  const items = review?.supported ? review.manual : [];
+  return (
+    <ReportCard
+      title={t.manualCardTitle}
+      desc={review?.supported ? fmt(t.manualCardDesc, { n: items.length }) : undefined}
+      className={styles.manualCard}
+      bodyClassName={styles.cardBody}
+    >
+      {review?.supported ? (
+        items.length > 0 ? (
+          <>
+            <ul className={styles.list}>
+              {items.map((m) => (
+                <ManualRow key={m.id} item={m} href={ruleDetailHref(m.id, pnu, review.reviewId)} />
+              ))}
+            </ul>
+            <p className={styles.note}>{t.manualHint}</p>
+          </>
+        ) : (
+          <ReportNotice title={t.manualNone} />
+        )
+      ) : loading ? (
+        <Skeleton lines={4} />
+      ) : (
+        <ReportNotice title={t.unavailable} />
+      )}
+    </ReportCard>
+  );
+}
+
 function DetailLink({ href, title }: { href: string | null; title: string }) {
   if (!href) return null;
   return (
@@ -105,16 +190,19 @@ function DetailLink({ href, title }: { href: string | null; title: string }) {
   );
 }
 
-function RuleRow({ item, href }: { item: RuleItem; href: string | null }) {
+function BasisTile({ item, href }: { item: RuleItem; href: string | null }) {
+  const basis = basisLine(item);
   return (
-    <li className={cx(styles.item, styles.tile)}>
-      <Icon name={STATUS_ICON[item.status]} size={20} className={cx(styles.statusIcon, styles[`s_${item.status}`])} />
+    <li className={cx(styles.item, styles.tile, styles.basisTile)}>
       <div className={styles.body}>
-        <div className={styles.head}>
-          <span className={styles.title}>{item.title}</span>
-          <StatusBadge status={item.status} />
-        </div>
+        <span className={styles.title}>{item.title}</span>
         {item.criteria && <p className={styles.criteria}>{item.criteria}</p>}
+        {basis && (
+          <p className={styles.basis}>
+            <Icon name="file-text" size={13} />
+            {basis}
+          </p>
+        )}
       </div>
       <DetailLink href={href} title={item.title} />
     </li>
@@ -123,13 +211,11 @@ function RuleRow({ item, href }: { item: RuleItem; href: string | null }) {
 
 function ManualRow({ item, href }: { item: ManualCheck; href: string | null }) {
   return (
-    <li className={cx(styles.item, styles.compact)}>
-      <Icon name="info" size={16} className={cx(styles.statusIcon, styles.s_MANUAL_CHECK)} />
+    <li className={styles.item}>
+      <Icon name="info" size={18} className={cx(styles.statusIcon, styles.o_check)} />
       <div className={styles.body}>
-        <div className={styles.head}>
-          <span className={styles.title}>{item.title}</span>
-          <Badge variant="manual">{content.status.manual}</Badge>
-        </div>
+        <span className={styles.title}>{item.title}</span>
+        {item.why && <p className={styles.criteria}>{item.why}</p>}
       </div>
       <DetailLink href={href} title={item.title} />
     </li>
