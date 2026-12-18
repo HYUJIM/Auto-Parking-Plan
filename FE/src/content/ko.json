@@ -626,8 +626,8 @@
       }
     },
     "buildable": {
-      "title": "지을 수 있는 최대 규모",
-      "desc": "건폐율·용적률·층수 제한으로 본 투자 규모 예시",
+      "title": "지을 수 있는 최대 규모 · 토지이용계획",
+      "desc": "건폐율·용적률·층수 제한 예시 및 대지 현황",
       "headline": "최대 {floors}층 · 연면적 약 {area}㎡",
       "bandOne": "{floor}층 {use}",
       "bandRange": "{from}~{to}층 {use}",

@@ -147,7 +147,7 @@ export function RuleBasisCard({ review, loading, pnu }: RuleListProps) {
   );
 }
 
-/** 셋째 줄 오른쪽 '추가로 확인할 법규' — 자동 판정하지 않는 조건(도로·건축선·높이·추가 규제 등) */
+/** 셋째 줄 오른쪽 '추가로 확인할 법규' — 자동 판정하지 않는 조건(도로·건축선·높이·추가 규제 등). 왼쪽 '법적 근거' 카드와 높이를 맞춥니다 */
 export function ManualChecksCard({ review, loading, pnu }: RuleListProps) {
   const t = content.report.rules;
   const items = review?.supported ? review.manual : [];
@@ -155,13 +155,12 @@ export function ManualChecksCard({ review, loading, pnu }: RuleListProps) {
     <ReportCard
       title={t.manualCardTitle}
       desc={review?.supported ? fmt(t.manualCardDesc, { n: items.length }) : undefined}
-      className={styles.manualCard}
       bodyClassName={styles.cardBody}
     >
       {review?.supported ? (
         items.length > 0 ? (
           <>
-            <ul className={styles.list}>
+            <ul className={styles.manualList}>
               {items.map((m) => (
                 <ManualRow key={m.id} item={m} href={ruleDetailHref(m.id, pnu, review.reviewId)} />
               ))}
@@ -211,7 +210,7 @@ function BasisTile({ item, href }: { item: RuleItem; href: string | null }) {
 
 function ManualRow({ item, href }: { item: ManualCheck; href: string | null }) {
   return (
-    <li className={styles.item}>
+    <li className={cx(styles.item, styles.tile)}>
       <Icon name="info" size={18} className={cx(styles.statusIcon, styles.o_check)} />
       <div className={styles.body}>
         <span className={styles.title}>{item.title}</span>

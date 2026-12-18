@@ -48,7 +48,6 @@ import { ErrorNotice, ReportNotice } from '@/components/report/ReportNotice';
 import { StepIndicator } from '@/components/report/StepIndicator';
 import { LayoutCard } from './LayoutCard';
 import { BuildableCard } from './BuildableCard';
-import { LandUseCard } from './LandUseCard';
 import { ManualChecksCard, RuleBasisCard, RuleResultCard } from './RuleChecklistCard';
 import { PrintRuleDetails } from './PrintRuleDetails';
 import { ReportFootnotes } from './ReportFootnotes';
@@ -61,8 +60,8 @@ import styles from './ReportPage.module.css';
  * 배치 계산(simulationFor — 기존 건물 유지가 기본, '철거 가정'을 고르면 그 조건으로 한 번 더, 둘 다 탭 안에서 기억).
  * 검토가 정해지면 주소에 &review= 를 붙여 새로고침·인쇄·상세 페이지가 같은 검토를 다시 씁니다.
  * 어떤 검토를 부를지 · 주소 정리 · 법규 검토 카드 상태는 lib/report/pageState.ts 의 순수 함수가 정합니다 (화면 없이 시험).
- * 화면: 머리(주소 · PNU · 기준일 · 지역, 진행 단계, 저장 버튼) → 1줄 배치 추천안 3장 → 2줄 법적 최대치 | 법규 검토 결과
- * → 3줄 법적 근거 | 추가로 확인할 법규 + 토지이용계획 → 안내·고지·출처.
+ * 화면: 머리(주소 · PNU · 기준일 · 지역, 진행 단계, 저장 버튼) → 1줄 배치 추천안 3장 → 2줄 지을 수 있는 최대 규모 + 토지이용계획 | 법규 검토 결과
+ * → 3줄 법적 근거 | 추가로 확인할 법규 → 안내·고지·출처.
  * 저장: PDF 는 인쇄 창(1쪽 = 머리 + 3단, 2쪽 = 법규 검토 상세 + 안내), CAD 는 대지 경계와 고른 배치안의 DXF(EPSG:5186).
  * 화면에 그린 결과(유지/철거 가정 · 고른 배치안)가 곧 저장 대상이라 PDF·DXF 가 화면과 같습니다.
  */
@@ -386,7 +385,7 @@ export function ReportPage() {
         onProvider={setProvider}
       />
 
-      {/* 2줄: 법적 최대치 | 법규 검토 결과(통과 여부) — 두 카드 높이를 맞춥니다 */}
+      {/* 2줄: 지을 수 있는 최대 규모 + 토지이용계획 | 법규 검토 결과(통과 여부) — 두 카드 높이를 맞춥니다 */}
       <div data-print="page-break" className={styles.row}>
         <BuildableCard
           scale={buildable}
@@ -394,6 +393,8 @@ export function ReportPage() {
           alternative={drawnAlt}
           noLayout={noLayout}
           fallback={<Skeleton lines={6} />}
+          landUseRows={rows}
+          landUseFallback={parcelFallback(false)}
         />
         <RuleResultCard
           chip={verdictChip(verdict, checking)}
@@ -406,13 +407,10 @@ export function ReportPage() {
         />
       </div>
 
-      {/* 3줄: 법적 근거 | 추가로 확인할 법규 + 토지이용계획 */}
+      {/* 3줄: 법적 근거 | 추가로 확인할 법규 — 두 카드 높이를 맞춥니다 */}
       <div className={styles.row}>
         <RuleBasisCard review={review} loading={reviewLoading} pnu={pnu} />
-        <div className={styles.stack}>
-          <ManualChecksCard review={review} loading={reviewLoading} pnu={pnu} />
-          <LandUseCard rows={rows} fallback={parcelFallback(false)} />
-        </div>
+        <ManualChecksCard review={review} loading={reviewLoading} pnu={pnu} />
       </div>
 
       {/* 인쇄 2쪽: 법규 검토 상세(화면에서는 숨김 — 항목별 '상세 보기' 페이지가 대신) + 안내·고지·출처 */}

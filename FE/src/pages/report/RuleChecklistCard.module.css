@@ -2,9 +2,6 @@
 .cardBody {
   flex: 1;
 }
-.manualCard {
-  flex: 1;
-}
 
 /* 법규 검토 결과: 요약 줄 + 항목별 통과 여부 */
 .summary {
@@ -142,15 +139,18 @@
 .item.tile + .item.tile {
   border-top: 0;
 }
-/* 법적 근거 — 한 줄에 한 항목, 옆 칸(추가 확인 + 토지이용계획)과 높이를 맞춰 늘어납니다 */
-.basisList {
+/* 법적 근거 · 추가로 확인할 법규 — 한 줄에 한 항목, 3줄 두 카드가 높이를 맞춰 늘어납니다 */
+.basisList,
+.manualList {
   flex: 1;
   display: grid;
   grid-auto-rows: minmax(min-content, 1fr);
   gap: var(--space-2);
 }
-.basisList .criteria {
+.basisList .criteria,
+.manualList .criteria {
   -webkit-line-clamp: 4;
+  line-clamp: 4;
 }
 /* 근거 타일은 아이콘 없이 본문 | 상세 보기 두 칸 */
 .basisTile {
@@ -324,7 +324,8 @@
     padding: 0.6mm 0;
   }
   .tiles,
-  .basisList {
+  .basisList,
+  .manualList {
     grid-auto-rows: auto;
     gap: 1mm;
   }
