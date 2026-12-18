@@ -1,5 +1,5 @@
 import type { DisplayShift, GeoJsonGeometry, LatLng, LayoutLayers } from '@/lib/api/types';
-import { fitZoom, project, shiftLatLng, shiftRing } from './geo';
+import { bounds, fitZoom, project, shiftLatLng, shiftRing, unproject } from './geo';
 import { TILE_MAX_ZOOM, visibleTiles, type TileZoomRange } from './tileSource';
 
 /**
@@ -40,6 +40,23 @@ export interface StaticViewOptions {
   maxZoom?: number;
   /** 위성지도에 맞춰 모든 도형(경계·배치안·건물)을 옮겨 그릴 이동량 — 지적 좌표로 받은 점을 toPx 가 옮깁니다 */
   shift?: DisplayShift | null;
+  /**
+   * 정수가 아닌 줌까지 써서 대지를 화면에 꽉 차게 맞춥니다 (결과 리포트 배치안 카드).
+   * 정수 줌만 쓰면 작은 필지는 한 단계 덜 당겨져 지도 폭의 절반도 안 되게 그려집니다.
+   * 타일은 그 줌 아래의 정수 줌 타일을 키워 씁니다.
+   */
+  fractional?: boolean;
+}
+
+/** 대지가 (availW × availH) 에 들어가는 가장 큰 실수 줌 — maxZoom 을 넘지 않습니다 */
+function fractionalZoom(points: LatLng[], availW: number, availH: number, maxZoom: number): number {
+  const b = bounds(points);
+  const a = project(b.min, 0);
+  const c = project(b.max, 0);
+  const w = Math.max(Math.abs(c.x - a.x), 1e-9);
+  const h = Math.max(Math.abs(c.y - a.y), 1e-9);
+  const z = Math.log2(Math.min(availW / w, availH / h));
+  return Math.min(maxZoom, Math.max(6, z));
 }
 
 export function staticView(points: LatLng[], opts: StaticViewOptions): StaticView | null {
@@ -48,11 +65,24 @@ export function staticView(points: LatLng[], opts: StaticViewOptions): StaticVie
   const pad = opts.padding ?? 48;
   const maxZoom = opts.maxZoom ?? (opts.range?.maxZoom ?? TILE_MAX_ZOOM) + 1;
   const shift = opts.shift ?? null;
-  const { center, zoom } = fitZoom(shiftRing(points, shift), width, height, { top: pad, right: pad, bottom: pad, left: pad }, 6, maxZoom);
+  const shifted = shiftRing(points, shift);
+  const fit = fitZoom(shifted, width, height, { top: pad, right: pad, bottom: pad, left: pad }, 6, maxZoom);
+  let { center, zoom } = fit;
+  if (opts.fractional) {
+    zoom = fractionalZoom(shifted, Math.max(40, width - 2 * pad), Math.max(40, height - 2 * pad), maxZoom);
+    const b = bounds(shifted);
+    const a = project(b.min, zoom);
+    const d = project(b.max, zoom);
+    center = unproject((a.x + d.x) / 2, (a.y + d.y) / 2, zoom);
+  }
   const c = project(center, zoom);
   const originX = c.x - width / 2;
   const originY = c.y - height / 2;
-  const refs = visibleTiles({ left: originX, top: originY, width, height }, zoom, opts.range);
+  // 실수 줌이면 그 아래 정수 줌의 타일을 키워 씁니다 (visibleTiles 는 range.maxZoom 보다 큰 줌을 키워 그림)
+  const tileRange = Number.isInteger(zoom)
+    ? opts.range
+    : { ...opts.range, maxZoom: Math.min(opts.range?.maxZoom ?? TILE_MAX_ZOOM, Math.floor(zoom)) };
+  const refs = visibleTiles({ left: originX, top: originY, width, height }, zoom, tileRange);
   const tiles = refs.map((t) => ({
     key: t.key,
     z: t.z,

@@ -600,6 +600,14 @@
         "stallSizeValue": "{w} × {l} m"
       },
       "loadingSite": "대지 정보를 불러오는 중…",
+      "compareTitle": "주차 배치안 비교",
+      "compareDesc": "법정 최소 치수로 계산한 배치안 {n}개 · 고른 안이 CAD 파일로 저장됩니다",
+      "angleCaption": "{angle} · 주차 효율 {efficiency}%",
+      "selected": "CAD 저장 대상",
+      "choose": "배치안 {letter} 고르기",
+      "missing": "배치안 {letter}",
+      "missingDesc": "이 대지에서는 이 주차 방식으로 법정 치수를 맞추지 못해 만들지 않았습니다.",
+      "emptyHint": "기존 건물을 철거한다고 가정하면 배치안을 다시 계산합니다.",
       "referenceBadge": "참고 배치",
       "notSimulatedHint": "참고 배치는 주차장 설치 가능 여부를 확인하지 않고 법정 치수만으로 계산합니다.",
       "buildings": {
@@ -616,6 +624,43 @@
         "siteLegend": "기존 건물 {n}동",
         "sourceLine": "기존 건물 출처 {source}"
       }
+    },
+    "buildable": {
+      "title": "지을 수 있는 최대 규모",
+      "desc": "건폐율·용적률·층수 제한으로 본 투자 규모 예시",
+      "headline": "최대 {floors}층 · 연면적 약 {area}㎡",
+      "bandOne": "{floor}층 {use}",
+      "bandRange": "{from}~{to}층 {use}",
+      "uses": {
+        "retail": "상가 (근린생활시설)",
+        "apartment": "아파트",
+        "rowhouse": "연립주택",
+        "multiplex": "다세대주택 (빌라)",
+        "house": "단독·다가구주택",
+        "office": "사무실 (업무시설)"
+      },
+      "usesShort": {
+        "retail": "상가",
+        "apartment": "아파트",
+        "rowhouse": "연립",
+        "multiplex": "다세대",
+        "house": "주택",
+        "office": "사무실"
+      },
+      "floorLabel": "{floor}F",
+      "floorArea": "{area}㎡",
+      "siteLabel": "대지 {area}㎡",
+      "capLine": "법정 최고 {n}층",
+      "statFootprint": "최대 건축면적",
+      "statFloorArea": "최대 연면적",
+      "statParking": "주차",
+      "statRate": "{rate}%",
+      "parkingValue": "최대 {n}대",
+      "parkingNone": "배치안 없음",
+      "capNote": "층수 제한 {n}층 이하는 용도지역 근거 조문에서 읽었습니다.",
+      "note": "참고 예시입니다. 높이·일조 사선, 건축선·이격, 세대수에 따른 필요 주차대수로 실제 규모는 줄 수 있습니다.",
+      "diagramLabel": "{headline} 건물을 층별 용도로 쌓은 입체 도식",
+      "unavailable": "건폐율·용적률 참고값이 없어 규모를 계산하지 못했습니다."
     },
     "notPermitted": {
       "badge": "주차장 건설 불가 지역",

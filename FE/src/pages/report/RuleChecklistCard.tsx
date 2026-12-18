@@ -60,7 +60,7 @@ export function RuleChecklistCard({ chip, review, phase, error, onRetry, progres
         </ReportNotice>
       ) : phase === 'ready' && review ? (
         <>
-          <ul className={styles.list}>
+          <ul className={styles.tiles}>
             {review.items.map((item) => (
               <RuleRow key={item.id} item={item} href={ruleDetailHref(item.id, pnu, review.reviewId)} />
             ))}
@@ -107,8 +107,8 @@ function DetailLink({ href, title }: { href: string | null; title: string }) {
 
 function RuleRow({ item, href }: { item: RuleItem; href: string | null }) {
   return (
-    <li className={styles.item}>
-      <Icon name={STATUS_ICON[item.status]} size={18} className={cx(styles.statusIcon, styles[`s_${item.status}`])} />
+    <li className={cx(styles.item, styles.tile)}>
+      <Icon name={STATUS_ICON[item.status]} size={20} className={cx(styles.statusIcon, styles[`s_${item.status}`])} />
       <div className={styles.body}>
         <div className={styles.head}>
           <span className={styles.title}>{item.title}</span>
