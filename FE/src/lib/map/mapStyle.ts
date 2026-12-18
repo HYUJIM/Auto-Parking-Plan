@@ -26,6 +26,14 @@ export interface MapStyle {
   layoutGateStrokeWidth: number;
   /** 가용 영역(이격 후) 외곽선 */
   layoutUsableStroke: string;
+  /** 기존 건물 (유지) */
+  buildingFill: string;
+  buildingFillOpacity: number;
+  buildingStroke: string;
+  /** 기존 건물 (철거 가정) */
+  buildingDemolishedFill: string;
+  buildingDemolishedFillOpacity: number;
+  buildingDemolishedStroke: string;
 }
 
 export function readToken(name: string): string {
@@ -58,5 +66,11 @@ export function getMapStyle(): MapStyle {
     layoutGateStroke: readToken('--map-layout-gate-stroke'),
     layoutGateStrokeWidth: num('--map-layout-gate-stroke-width', 4),
     layoutUsableStroke: readToken('--map-layout-usable-stroke'),
+    buildingFill: readToken('--map-building-fill'),
+    buildingFillOpacity: num('--map-building-fill-opacity', 0.9),
+    buildingStroke: readToken('--map-building-stroke'),
+    buildingDemolishedFill: readToken('--map-building-demolished-fill'),
+    buildingDemolishedFillOpacity: num('--map-building-demolished-fill-opacity', 0.16),
+    buildingDemolishedStroke: readToken('--map-building-demolished-stroke'),
   };
 }

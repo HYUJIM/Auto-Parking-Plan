@@ -1,6 +1,7 @@
 /* 결과 페이지 정지 지도. 색은 --map-* 토큰 */
 .map {
   position: relative;
+  width: 100%;
   aspect-ratio: 4 / 3;
   overflow: hidden;
   border-radius: var(--radius-sm);

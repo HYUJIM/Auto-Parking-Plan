@@ -290,8 +290,8 @@ export interface ReviewProgress {
 
 // ── 주차장 배치 시뮬레이션 (POST /v1/reviews/{id}/parking-simulations) ──────────
 
-/** 지도에 그릴 배치 요소 종류 */
-export type LayoutLayerKind = 'stall' | 'aisle' | 'gate' | 'gate_opening' | 'usable_area';
+/** 지도에 그릴 배치 요소 종류 (building* 은 인터랙티브 지도 미리보기용 기존 건물 외곽선) */
+export type LayoutLayerKind = 'stall' | 'aisle' | 'gate' | 'gate_opening' | 'usable_area' | 'building' | 'building_demolished';
 
 export type GeoJsonPosition = number[];
 

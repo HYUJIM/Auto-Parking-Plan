@@ -180,6 +180,9 @@
   stroke-width: calc(var(--map-site-stroke-width) * 1px);
   stroke-linejoin: round;
 }
+.mock-map .mm-site.has-layout {
+  fill: none;
+}
 .mock-map .mm-road {
   fill: none;
   stroke: var(--map-road-stroke);
@@ -220,6 +223,21 @@
   fill: var(--map-layout-gate-stroke);
   stroke: var(--map-marker-ring);
   stroke-width: 2.5;
+}
+.mock-map .mm-layout-building {
+  fill: var(--map-building-fill);
+  fill-opacity: var(--map-building-fill-opacity);
+  stroke: var(--map-building-stroke);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.mock-map .mm-layout-building_demolished {
+  fill: var(--map-building-demolished-fill);
+  fill-opacity: var(--map-building-demolished-fill-opacity);
+  stroke: var(--map-building-demolished-stroke);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+  stroke-linejoin: round;
 }
 
 .mock-map .mm-marker {

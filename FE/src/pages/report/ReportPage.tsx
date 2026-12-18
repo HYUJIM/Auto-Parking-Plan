@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { isPnu, type ExistingBuildingsMode, type LayoutAlternative, type Parcel, type ReviewProgress } from '@/lib/api/types';
+import { isPnu, type Parcel, type ReviewProgress } from '@/lib/api/types';
 import { isUuid } from '@/lib/api/beAdapters';
 import { resolveSite } from '@/lib/api/parcel';
 import { getCachedHit } from '@/lib/api/hitCache';
-import { isParkingNotPermitted, reviewById, reviewForParcel, simulationFor } from '@/lib/api/review';
+import { isParkingNotPermitted, reviewById, reviewForParcel } from '@/lib/api/review';
 import { useAsync } from '@/lib/useAsync';
 import type { TileProvider } from '@/lib/map/tileSource';
 import { buildResultDxf } from '@/lib/export/resultDxf';
@@ -15,15 +15,8 @@ import { landUseParcelFromReview, landUseRows } from '@/lib/report/landUseRows';
 import { buildableScale } from '@/lib/report/buildable';
 import { dxfFilename, dxfNotes, dxfTitle, pdfTitle, regionLabel, reportAddress } from '@/lib/report/exportNames';
 import { siteHref } from '@/lib/report/links';
-import {
-  buildingOverlay,
-  buildingSourceLine,
-  canChooseBuildings,
-  dxfBuildingsStatus,
-  pickAlternative,
-  simulationForMode,
-  type AlternativePick,
-} from '@/lib/report/existingBuildings';
+import { buildingOverlay, buildingSourceLine, dxfBuildingsStatus } from '@/lib/report/existingBuildings';
+import { useParkingSimulation } from '@/lib/report/useParkingSimulation';
 import {
   addressCandidate,
   checklistPhase,
@@ -125,43 +118,22 @@ export function ReportPage() {
   const polygon = sitePolygon(parcel, review);
   const shift = siteShift(parcel, review);
   const reviewId = review?.reviewId ?? '';
-  const simState = useAsync((signal) => simulationFor(reviewId, { signal }), [reviewId], Boolean(review?.supported) && polygon.length >= 3);
-  const sim = simState.status === 'success' ? simState.data : null;
-
-  // 참고 배치: 주차장 설치 가능 여부가 확인되지 않아 계산하지 않았을 때만, 버튼을 누르면
-  const referenceAllowed = Boolean(
-    sim && !sim.simulated && !isParkingNotPermitted(sim) && sim.constraintReasons.includes('PARKING_USE_NOT_CONFIRMED'),
-  );
-  const [referenceFor, setReferenceFor] = useState<string | null>(null);
-  const refState = useAsync(
-    (signal) => simulationFor(reviewId, { includeUnverified: true, signal }),
-    [reviewId],
-    referenceAllowed && referenceFor === reviewId,
-  );
-  const refData = refState.status === 'success' ? refState.data : null;
-  const refSim = refData?.simulated ? refData : null;
-  const onReference = useCallback(() => setReferenceFor(reviewId), [reviewId]);
-
-  // 기존 건물: 유지(기본 계산) · 철거 가정(고르면 한 번 더 계산). 결과(검증 · 참고 배치)가 바뀌면 유지로 돌아갑니다
-  const base = refSim ?? sim;
-  const resultKey = `${reviewId}:${refSim ? 'reference' : 'verified'}`;
-  const buildingChoice = canChooseBuildings(base);
-  const [buildingPick, setBuildingPick] = useState<{ key: string; mode: ExistingBuildingsMode } | null>(null);
-  const buildingMode: ExistingBuildingsMode = buildingChoice && buildingPick?.key === resultKey ? buildingPick.mode : 'keep';
-  const withReference = refSim !== null;
-  const ignoreState = useAsync(
-    (signal) => simulationFor(reviewId, { includeUnverified: withReference, existingBuildings: 'ignore', signal }),
-    [reviewId, withReference],
-    buildingMode === 'ignore',
-  );
-  const onBuildingMode = useCallback((mode: ExistingBuildingsMode) => setBuildingPick({ key: resultKey, mode }), [resultKey]);
-
-  // 지도에 그리는 결과와 고른 배치안 (기본: 추천안 — 유지/철거 가정을 바꾸면 같은 주차 방식, 없으면 추천안)
-  const shown = simulationForMode(base, ignoreState.data, buildingMode);
-  const alternatives = shown?.simulated ? (shown.result?.alternatives ?? []) : [];
-  const [pick, setPick] = useState<({ key: string } & AlternativePick) | null>(null);
-  const selected = pickAlternative(alternatives, pick?.key === resultKey ? pick : null, shown?.result?.recommendedCode);
-  const onSelect = useCallback((a: LayoutAlternative) => setPick({ key: resultKey, code: a.code, angle: a.angle }), [resultKey]);
+  const {
+    simState,
+    sim,
+    referenceAllowed,
+    refState,
+    refSim,
+    buildingChoice,
+    buildingMode,
+    ignoreState,
+    onBuildingMode,
+    shown,
+    selected,
+    onSelect,
+    autoLoading,
+    autoFallback,
+  } = useParkingSimulation(reviewId, Boolean(review?.supported) && polygon.length >= 3);
 
   // ── 판정 · 단계 ──
   const verdict = parkingVerdict(review, sim);
@@ -204,7 +176,7 @@ export function ReportPage() {
   const blocker = layoutBlocker({
     site: siteState,
     review: reviewState,
-    sim: simState,
+    sim: autoLoading ? { status: 'loading', error: null, reload: simState.reload } : simState,
     hasReview: review !== null,
     hasPolygon: polygon.length >= 3,
     unsupported,
@@ -379,8 +351,14 @@ export function ReportPage() {
         shown={shown}
         selected={selected}
         onSelect={onSelect}
-        reference={{ allowed: referenceAllowed, state: refState, onRequest: onReference }}
-        buildings={{ available: buildingChoice, mode: buildingMode, state: ignoreState, onChange: onBuildingMode }}
+        reference={{ allowed: referenceAllowed, state: refState, onRequest: refState.reload }}
+        buildings={{
+          available: buildingChoice,
+          mode: buildingMode,
+          state: ignoreState,
+          onChange: onBuildingMode,
+          autoFallback,
+        }}
         provider={provider}
         onProvider={setProvider}
       />

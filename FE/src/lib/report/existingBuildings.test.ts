@@ -9,7 +9,9 @@ import {
   buildingOverlay,
   buildingSourceLine,
   canChooseBuildings,
+  defaultBuildingMode,
   dxfBuildingsStatus,
+  layersWithBuildings,
   pickAlternative,
   reasonsWithoutNotes,
   shownBuildingsMode,
@@ -44,6 +46,14 @@ describe('유지/철거 가정 전환', () => {
     expect(shownBuildingsMode(ignored)).toBe('ignore');
     expect(shownBuildingsMode(plain)).toBe('keep');
   });
+
+  it('유지 계산이 기존 건물 때문에 배치안이 0개면 기본 모드로 철거 가정(ignore)을 제안한다', () => {
+    expect(defaultBuildingMode(keep)).toBe('keep');
+    const emptyKeep: ParkingSimulation = { ...keep, result: { ...keep.result!, alternatives: [] } };
+    expect(defaultBuildingMode(emptyKeep)).toBe('ignore');
+    expect(defaultBuildingMode(plain)).toBe('keep');
+    expect(defaultBuildingMode(null)).toBe('keep');
+  });
 });
 
 describe('지도에 그릴 기존 건물', () => {
@@ -59,6 +69,16 @@ describe('지도에 그릴 기존 건물', () => {
     expect(buildingOverlay(plain)).toBeNull();
     expect(buildingOverlay(withBuildings(keep, { status: 'none', count: 0, footprints: [] }))).toBeNull();
     expect(buildingOverlay(withBuildings(keep, { status: 'unavailable', count: 0, footprints: [] }))).toBeNull();
+  });
+
+  it('배치안 레이어와 기존 건물을 합치면 구획 위 · 출입구 아래 순서로 들어간다', () => {
+    const merged = layersWithBuildings(keep.result!.alternatives[0].layers, buildingOverlay(keep))!;
+    const layers = merged.features.map((f) => f.properties.layer);
+    expect(layers.indexOf('building')).toBeGreaterThan(layers.lastIndexOf('stall'));
+    expect(layers.indexOf('building')).toBeLessThan(layers.indexOf('gate'));
+    const demo = layersWithBuildings(keep.result!.alternatives[0].layers, buildingOverlay(ignored))!;
+    expect(demo.features.some((f) => f.properties.layer === 'building_demolished')).toBe(true);
+    expect(layersWithBuildings(null, null)).toBeNull();
   });
 });
 
@@ -81,8 +101,11 @@ describe('지도 아래 안내 문장', () => {
     expect(buildingNotes(sim, null).map((n) => n.text)).toEqual(['기존 건물 2동을 피해 배치했습니다.']);
   });
 
-  it('ignored → 철거 가정, unavailable → 경고, none·예전 응답 → 없음', () => {
+  it('ignored → 철거 가정(자동 전환 시 안내 문구), unavailable → 경고, none·예전 응답 → 없음', () => {
     expect(buildingNotes(ignored, null)).toEqual([{ tone: 'info', text: '기존 건물 2동을 철거한다고 가정해 배치했습니다.', code: null }]);
+    expect(buildingNotes(ignored, null, { autoFallback: true })).toEqual([
+      { tone: 'info', text: '기존 건물 2동을 유지하면 법정 치수로 배치가 어려워, 철거를 가정한 배치안을 먼저 보여 드립니다.', code: null },
+    ]);
     const unavailable = buildingNotes(withBuildings(keep, { status: 'unavailable', count: 0, footprints: [] }), null);
     expect(unavailable).toEqual([
       { tone: 'warning', text: '건물 정보를 불러오지 못해 기존 건물을 반영하지 못했습니다.', code: 'EXISTING_BUILDINGS_UNAVAILABLE' },

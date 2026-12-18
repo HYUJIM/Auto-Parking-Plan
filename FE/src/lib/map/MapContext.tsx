@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { FitPadding, LatLng, LayoutLayers, MapAdapter, MapMarker, MapType } from './types';
 import type { AddressHit, Parcel } from '@/lib/api/types';
@@ -371,8 +371,12 @@ export function MapProvider({ children }: { children: ReactNode }) {
     [applyScene, pickParcelAt, syncZoom],
   );
 
-  // 장면이 바뀌면(초기화면 ↔ 필지) 지도에 반영. 진행 중이던 클릭 조회는 버립니다.
+  // sceneRef 는 자식(SitePanel)의 useEffect(setLayout 등)보다 먼저 최신 장면을 보도록 layout effect 에서 갱신합니다
   const sceneKey = sceneKeyOf(scene);
+  useLayoutEffect(() => {
+    sceneRef.current = scene;
+  }, [scene]);
+  // 장면이 바뀌면(초기화면 ↔ 필지) 지도에 반영. 진행 중이던 클릭 조회는 버립니다.
   useEffect(() => {
     sceneRef.current = scene;
     clickSeq.current++;

@@ -348,6 +348,25 @@ function polygonStyle(f: LayoutFeature, style: ReturnType<typeof getMapStyle>): 
         fillOpacity: style.layoutAisleFillOpacity,
         zIndex: 4,
       };
+    case 'building':
+      return {
+        strokeColor: style.buildingStroke,
+        strokeWeight: 1.5,
+        strokeOpacity: 1,
+        fillColor: style.buildingFill,
+        fillOpacity: style.buildingFillOpacity,
+        zIndex: 5.5,
+      };
+    case 'building_demolished':
+      return {
+        strokeColor: style.buildingDemolishedStroke,
+        strokeWeight: 1.5,
+        strokeOpacity: 1,
+        strokeStyle: 'shortdash',
+        fillColor: style.buildingDemolishedFill,
+        fillOpacity: style.buildingDemolishedFillOpacity,
+        zIndex: 5.5,
+      };
     default:
       return {
         strokeColor: style.layoutUsableStroke,
